@@ -11,6 +11,12 @@
   "pre-commit": {
     "enabled": true
   },
+  "mise": {
+    "description": "mise の lock file maintenance (mise lock --bump) は、版を固定しない指定 (\"1\"・latest 等) の tool を公開から 7 日未満の版に上げうる。Renovate は mise lock を safe mode で実行し、safe mode は mise.toml の [settings] の minimum_release_age を読まないので、mise 側でも止められない。mise.lock は、minimumReleaseAge のかかる通常の更新 PR だけで更新する",
+    "lockFileMaintenance": {
+      "enabled": false
+    }
+  },
   "minimumReleaseAge": "7 days",
   "platformAutomerge": false,
   "schedule": ["before 9am on monday"],
@@ -34,7 +40,7 @@
       "automergeType": "pr"
     },
     {
-      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は pyproject.toml の exclude-newer で守る。mise.lock の更新は mise.toml で固定した版の配布物の情報に限られる。CI が green なら自動 merge する",
+      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は pyproject.toml の exclude-newer で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": null,
       "automerge": true,

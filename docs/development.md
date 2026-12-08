@@ -102,11 +102,11 @@ Renovate (`renovate.json`) が、Python の依存と `uv.lock`、`mise.toml` の
 
 更新 PR は月曜の朝 (Asia/Tokyo) に作られます。
 
-| 更新の種類                                              | PR                   | merge                                            |
-| ------------------------------------------------------- | -------------------- | ------------------------------------------------ |
-| minor / patch / pin / digest                            | 1 つの PR にまとめる | minor / patch は公開から 7 日後、CI が通れば自動 |
-| major                                                   | 個別の PR            | 人がレビューして merge                           |
-| `uv.lock`・`mise.lock` の再解決 (lock file maintenance) | 別の PR              | CI が通れば自動                                  |
+| 更新の種類                                 | PR                   | merge                                            |
+| ------------------------------------------ | -------------------- | ------------------------------------------------ |
+| minor / patch / pin / digest               | 1 つの PR にまとめる | minor / patch は公開から 7 日後、CI が通れば自動 |
+| major                                      | 個別の PR            | 人がレビューして merge                           |
+| `uv.lock` の再解決 (lock file maintenance) | 別の PR              | CI が通れば自動                                  |
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
