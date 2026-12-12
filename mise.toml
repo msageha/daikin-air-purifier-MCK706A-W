@@ -1,6 +1,6 @@
 # ツールのバージョンは Renovate (mise manager) が bump し、mise.lock も同じ PR で更新する。
 # latest 指定にしない。手で変更したときは `mise lock` を実行して mise.lock を追従させる。
-# Python 本体は mise ではなく uv が管理する (pyproject.toml の requires-python に従って取得する)。
+# Python 本体は mise ではなく uv が管理する (api/.python-version の minor を取得する)。
 [tools]
 uv = "0.13.10"
 prek = "0.5.12"
@@ -16,10 +16,12 @@ shellcheck = "0.11.0"
 
 [tasks.dev]
 description = "開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する"
+dir = "{{config_root}}/api"
 run = "uv run uvicorn main:app --reload --app-dir src --host 127.0.0.1 --port 8000"
 
 [tasks.test]
 description = "テストを並列に実行し、coverage を表示する。実機には接続しない"
+dir = "{{config_root}}/api"
 # 計測は worker・API サーバーのプロセスごとの断片に分かれ、report がまとめて集計する。
 # 中断した実行や、同じ checkout で並行して走る実行 (手動と pre-push の hook 等) の断片を混ぜないよう、
 # 実行ごとの一時ディレクトリに置く。
@@ -42,6 +44,7 @@ fi
 
 [tasks.lint]
 description = "Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する"
+dir = "{{config_root}}/api"
 # 1 つ目の失敗で止めず、全部の検査の結果を出してから失敗を返す。
 run = """
 #!/usr/bin/env bash
@@ -55,6 +58,7 @@ exit "$status"
 
 [tasks.format]
 description = "Python のファイルを整形し、import を並べ替える"
+dir = "{{config_root}}/api"
 # ruff format は import を並べ替えないので、import の並びの規則 (I) の修正を先に適用する。
 run = [
   "uv run --locked ruff check --select I --fix .",
@@ -77,6 +81,7 @@ run = "docker run --rm -p 8000:8000 -e DAIKIN_HOST -e TIMEOUT daikin-mck706a-api
 
 [tasks.clean]
 description = "キャッシュと coverage の生成物を削除する"
+dir = "{{config_root}}/api"
 run = [
   "find . -name '__pycache__' -type d -prune -exec rm -r {} +",
   "rm -rf .pytest_cache .ruff_cache .ty_cache .import_linter_cache .hypothesis htmlcov .coverage .coverage.*",
@@ -88,7 +93,10 @@ description = "README.md のタスク一覧を、mise.toml のタスクの説明
 # mise tasks ls は親ディレクトリや mise.local.toml のタスクも列挙するので、このリポジトリの mise.toml だけを読む。
 # 表は dprint が整形しない範囲 (dprint-ignore) に置く。整形すると、次の commit でこのタスクが書き戻して hook が失敗し続けるため。
 run = '''
-#!/usr/bin/env -S uv run --locked python
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# ///
 import tomllib
 from pathlib import Path
 
@@ -148,11 +156,11 @@ exit "${failed}"
 '''
 
 [hooks]
-# uv sync で .venv を用意し、prek install で git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) を登録する。
+# uv sync で api/.venv を用意し、prek install で git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) を登録する。
 # --locked: CI (mise install --locked) でもこの hook が走るため、ここで uv.lock を書き換えてしまうと
 # 後続の uv run --locked が pyproject.toml との不整合を検出できなくなる
 postinstall = """
-uv sync --locked
+uv sync --locked --project api
 prek install
 """
 

@@ -22,7 +22,7 @@
   "schedule": ["before 9am on monday"],
   "packageRules": [
     {
-      "description": "実行する Python の版は .python-version と Dockerfile の ARG PYTHON_VERSION を同じ値にして手で上げる。片方だけを上げる PR を作らないよう、pyenv manager (.python-version) と Dockerfile の python・uv のイメージを更新の対象外にする",
+      "description": "実行する Python の版は api/.python-version と Dockerfile の ARG PYTHON_VERSION を同じ値にして手で上げる。片方だけを上げる PR を作らないよう、pyenv manager (api/.python-version) と Dockerfile の python・uv のイメージを更新の対象外にする",
       "matchManagers": ["pyenv", "dockerfile"],
       "matchDepNames": ["python", "ghcr.io/astral-sh/uv"],
       "enabled": false
@@ -40,7 +40,7 @@
       "automergeType": "pr"
     },
     {
-      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は pyproject.toml の exclude-newer で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
+      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は api/pyproject.toml の exclude-newer で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": null,
       "automerge": true,
