@@ -1,5 +1,5 @@
 *
-!src/
-src/**/__pycache__
-!pyproject.toml
-!uv.lock
+!api/src/
+api/src/**/__pycache__
+!api/pyproject.toml
+!api/uv.lock

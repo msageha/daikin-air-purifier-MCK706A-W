@@ -25,14 +25,15 @@
 !/typos.toml
 !/renovate.json
 
-!/pyproject.toml
-!/uv.lock
-!/.python-version
 !/Dockerfile
 !/.hadolint.yaml
 !/.dockerignore
-!/src/
-!/src/**
-!/tests/
-!/tests/**
+!/api/
+!/api/.python-version
+!/api/pyproject.toml
+!/api/uv.lock
+!/api/src/
+!/api/src/**
+!/api/tests/
+!/api/tests/**
 __pycache__/

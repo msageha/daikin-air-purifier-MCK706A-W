@@ -7,7 +7,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY api/pyproject.toml api/uv.lock ./
 RUN uv sync --locked --no-dev
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runner
@@ -19,7 +19,7 @@ RUN useradd --create-home --uid 10001 appuser
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
-COPY src /app/src
+COPY api/src /app/src
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONPATH=/app/src \
