@@ -93,7 +93,10 @@ description = "README.md のタスク一覧を、mise.toml のタスクの説明
 # mise tasks ls は親ディレクトリや mise.local.toml のタスクも列挙するので、このリポジトリの mise.toml だけを読む。
 # 表は dprint が整形しない範囲 (dprint-ignore) に置く。整形すると、次の commit でこのタスクが書き戻して hook が失敗し続けるため。
 run = '''
-#!/usr/bin/env -S uv run --locked --project api python
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# ///
 import tomllib
 from pathlib import Path
 
