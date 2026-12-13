@@ -1,7 +1,7 @@
 """
 DaikinClient が扱う pydantic モデル。
 
-DeviceInfo・AirStatus・DecodedLeaf は DaikinClient が返す復号済みの値で、FastAPI の応答にそのまま使える。
+DeviceInfo・AirStatus (SettingChoices を含む)・DecodedLeaf は DaikinClient が返す復号済みの値で、FastAPI の応答にそのまま使える。
 MultireqResponse は本体の /dsiot/multireq の応答の形で、DaikinClient が応答の検証に使う。
 
 コース・風量・湿度設定のラベルは公式 DAIKIN Smart App (GPFCjConvertValue /
@@ -102,6 +102,35 @@ class DeviceInfo(_ResponseModel):
     )
 
 
+class CourseChoices(_ResponseModel):
+    """運転切替の側ごとに選べるコース。本体が対応範囲を返さなかった (または読めない) 側は None。"""
+
+    purify: list[Course] | None = Field(description="空気清浄のみの側で選べるコース")
+    humidify: list[Course] | None = Field(
+        description="加湿 + 空気清浄の側で選べるコース"
+    )
+
+
+class FanSpeedChoices(_ResponseModel):
+    """運転切替の側ごとに選べる手動風量。本体が対応範囲を返さなかった (または読めない) 側は None。"""
+
+    purify: list[FanSpeed] | None = Field(description="空気清浄のみの側で選べる風量")
+    humidify: list[FanSpeed] | None = Field(
+        description="加湿 + 空気清浄の側で選べる風量"
+    )
+
+
+class SettingChoices(_ResponseModel):
+    """本体が受け付ける設定値 (各プロパティの md.mx)。書き込み API の書き込み先ごとに持ち、値は定義順。"""
+
+    courses: CourseChoices
+    fan_speeds: FanSpeedChoices
+    humidity_settings: dict[Course, list[HumiditySetting] | None] = Field(
+        description="湿度設定を持つコースごとに選べる湿度設定 (本体が対応範囲を返さなかったコースは None)。"
+        "ここに無いコースは湿度設定を持たず、変えられない (MCK706A の smart / moist は本体が湿度を自動で決める)",
+    )
+
+
 class AirStatus(_ResponseModel):
     """adr_0100.dgc_status から復号した運転状態とセンサー値。"""
 
@@ -123,7 +152,7 @@ class AirStatus(_ResponseModel):
     )
     humidity_setting: HumiditySetting | None = Field(
         default=None,
-        description="加湿側 (humidify が true のときに使われる) コースに対する湿度設定。そのコースが smart / moist のときは自動なので None",
+        description="加湿側 (humidify が true のときに使われる) コースに対する湿度設定。そのコースが湿度設定を持たない (choices.humidity_settings に無い) ときは None",
         examples=[HumiditySetting.LOW],
     )
     temperature_c: float | None = Field(
@@ -169,6 +198,9 @@ class AirStatus(_ResponseModel):
         default=None,
         description="本体のエラーコード。'00-00' は正常",
         examples=["00-00"],
+    )
+    choices: SettingChoices = Field(
+        description="コース・風量・湿度設定で、本体が受け付ける値",
     )
 
 

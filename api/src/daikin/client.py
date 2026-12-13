@@ -20,11 +20,14 @@ from daikin.exceptions import DaikinConnectionError, DaikinError, DaikinUnsuppor
 from daikin.models import (
     AirStatus,
     Course,
+    CourseChoices,
     DecodedLeaf,
     DeviceInfo,
     FanSpeed,
+    FanSpeedChoices,
     HumiditySetting,
     MultireqResponse,
+    SettingChoices,
 )
 from daikin.protocol import (
     RSC_SUCCESS,
@@ -55,8 +58,8 @@ HUMIDIFY_PATH = "e_1002/e_3001/p_3F"
 # コースと手動風量は運転切替ごとに別プロパティに保存される (空気清浄側 / 加湿側)。
 COURSE_PATHS = {False: "e_1002/e_3007/p_01", True: "e_1002/e_3007/p_03"}
 FAN_SPEED_PATHS = {False: "e_1002/e_3007/p_04", True: "e_1002/e_3007/p_06"}
-# 加湿運転時の湿度設定はコースごとに別プロパティ。smart / moist は自動なので本体に存在しない。
-AUTO_HUMIDITY_COURSES = frozenset({Course.SMART, Course.MOIST})
+# 加湿運転時の湿度設定はコースごとに別プロパティ。湿度を本体が自動で決めるコース (MCK706A では smart / moist) の
+# プロパティは本体に存在しない。
 HUMIDITY_SETTING_PATHS = {
     Course.SMART: "e_1002/e_3007/p_12",
     Course.MANUAL: "e_1002/e_3007/p_13",
@@ -239,6 +242,7 @@ class DaikinClient:
                 STREAMER_MAINTENANCE_SIGN_PATH, decoder=hex_to_bool
             ),
             error_code=status.decode(ERROR_CODE_PATH, decoder=hex_to_ascii),
+            choices=_setting_choices(status),
         )
 
     def status_tree(self) -> dict[str, DecodedLeaf]:
@@ -316,7 +320,7 @@ class DaikinClient:
         course (None なら加湿側 (p_03) のコース) に対する湿度設定を変える。humidify が false でも書ける。
 
         Raises:
-            DaikinUnsupportedError: そのコースの湿度が自動 (smart / moist) か、本体が対応しないコースか設定値。
+            DaikinUnsupportedError: そのコースが湿度設定のプロパティを持たない (湿度が自動か、本体が対応しない) か、本体が対応しない設定値。
         """
         status = self._read_trees(ADDR_STATUS)[0]
         if course is None:
@@ -325,13 +329,9 @@ class DaikinClient:
             raise DaikinError("Unit did not report the humidify-side course")
         path = HUMIDITY_SETTING_PATHS[course]
         if path not in status.leaves:
-            reason = (
-                "is automatic"
-                if course in AUTO_HUMIDITY_COURSES
-                else "is not supported by this unit"
-            )
             raise DaikinUnsupportedError(
-                f"humidity setting for course {course} {reason}"
+                f"Unit has no humidity setting for course {course}"
+                " (humidity is automatic or the course is not supported)"
             )
         code = HUMIDITY_SETTING_CODES[setting]
         _require_supported(
@@ -372,22 +372,74 @@ def _raise_for_rsc(resp: dict[str, Any], *, what: str) -> None:
         raise DaikinError(f"{what} returned rsc={rsc}", rsc=rsc)
 
 
+def _raw_mask(tree: PropertyTree, *, path: str) -> object:
+    """列挙型プロパティの md.mx の生の値。無ければ None。"""
+    node = tree.leaves.get(path)
+    md = None if node is None else node.get("md")
+    return md.get("mx") if is_json_object(md) else None
+
+
+def _decode_mask(mask: object) -> int:
+    """
+    md.mx (bit n が wire 値 n を選べることを示す、リトルエンディアン 16 進のビットマスク) を整数にする。
+
+    Raises:
+        ValueError: 1 バイト以上の 16 進文字列でない (空文字は 0 と区別できないので受け付けない)。
+    """
+    if not isinstance(mask, str) or not (data := bytes.fromhex(mask)):
+        raise ValueError(f"md.mx is not a non-empty hex string: {mask!r}")
+    return int.from_bytes(data, "little")
+
+
+def _supported_values[E: StrEnum](
+    tree: PropertyTree, *, path: str, enum: type[E]
+) -> list[E] | None:
+    """
+    path の md.mx で選べる enum の値 (定義順)。md.mx が無いか 16 進として読めなければ None。
+
+    選べる値は状態の補足なので、読めなくても状態の読み取りを失敗させない。
+    """
+    if (mask := _raw_mask(tree, path=path)) is None:
+        return None
+    try:
+        supported = _decode_mask(mask)
+    except ValueError:
+        return None
+    return [member for code, member in enumerate(enum) if (supported >> code) & 1]
+
+
+def _setting_choices(tree: PropertyTree) -> SettingChoices:
+    return SettingChoices(
+        courses=CourseChoices(
+            purify=_supported_values(tree, path=COURSE_PATHS[False], enum=Course),
+            humidify=_supported_values(tree, path=COURSE_PATHS[True], enum=Course),
+        ),
+        fan_speeds=FanSpeedChoices(
+            purify=_supported_values(tree, path=FAN_SPEED_PATHS[False], enum=FanSpeed),
+            humidify=_supported_values(tree, path=FAN_SPEED_PATHS[True], enum=FanSpeed),
+        ),
+        humidity_settings={
+            course: _supported_values(tree, path=path, enum=HumiditySetting)
+            for course, path in HUMIDITY_SETTING_PATHS.items()
+            if path in tree.leaves
+        },
+    )
+
+
 def _require_supported(tree: PropertyTree, *, path: str, code: int, what: str) -> None:
     """
-    列挙型プロパティの md.mx (対応値のビットマスク) で code が選べるか確かめる。
+    列挙型プロパティの md.mx で code が選べるか確かめる。
 
     実機はビットマスク外の値も拒否せず保存してしまうので、書き込む前に弾く。
     """
-    if (node := tree.leaves.get(path)) is None:
+    if path not in tree.leaves:
         raise DaikinError(f"Unit does not expose {path}")
-    md = node.get("md")
-    mask = md.get("mx") if is_json_object(md) else None
-    if mask is None:
+    if (mask := _raw_mask(tree, path=path)) is None:
         raise DaikinError(f"Unit did not advertise supported values for {path}")
     try:
-        supported = hex_to_int(mask)
-    except (ValueError, TypeError) as err:
-        raise DaikinError(f"Cannot decode {path} md.mx={mask!r}: {err}") from err
+        supported = _decode_mask(mask)
+    except ValueError as err:
+        raise DaikinError(f"Cannot decode {path} md.mx: {err}") from err
     if not (supported >> code) & 1:
         raise DaikinUnsupportedError(
             f"{what} is not supported by this unit (md.mx={mask})"

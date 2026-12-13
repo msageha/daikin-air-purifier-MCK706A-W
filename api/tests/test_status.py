@@ -120,6 +120,16 @@ def _expected(state: dict[str, Any]) -> dict[str, Any]:
         "error_code": state["error_code"],
         **state["flags"],
         **state["values"],
+        # このリーフは md.mx を持たないので、選べる値は分からない。湿度設定を持つコースだけは分かる。
+        "choices": {
+            "courses": {"purify": None, "humidify": None},
+            "fan_speeds": {"purify": None, "humidify": None},
+            "humidity_settings": {
+                course: None
+                for course, setting in state["humidity_settings"].items()
+                if setting is not None
+            },
+        },
     }
 
 
@@ -176,6 +186,38 @@ def test_status_of_readme_example(stack: Stack) -> None:
             "deodorizing_filter_off_sign": False,
             "streamer_maintenance_sign": False,
             "error_code": "00-00",
+            "choices": {
+                "courses": {
+                    "purify": [
+                        "smart",
+                        "manual",
+                        "auto_fan",
+                        "econo",
+                        "pollen",
+                        "circulator",
+                    ],
+                    "humidify": [
+                        "smart",
+                        "manual",
+                        "auto_fan",
+                        "econo",
+                        "pollen",
+                        "moist",
+                        "circulator",
+                    ],
+                },
+                "fan_speeds": {
+                    "purify": ["quiet", "low", "standard", "turbo"],
+                    "humidify": ["quiet", "low", "standard", "turbo"],
+                },
+                "humidity_settings": {
+                    "manual": ["low", "standard", "high"],
+                    "auto_fan": ["low", "standard", "high"],
+                    "econo": ["low", "standard", "high"],
+                    "pollen": ["low", "standard", "high"],
+                    "circulator": ["low", "standard", "high"],
+                },
+            },
         }
     )
 

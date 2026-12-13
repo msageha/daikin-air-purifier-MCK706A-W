@@ -1,7 +1,7 @@
 import { type AirStatus, setHumidify, setPower } from "@/api/client";
 import type { Controls } from "@/components/controls";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { COURSE_CHOICES } from "@/lib/terms";
+import { courseLabel } from "@/lib/terms";
 
 type Toggle = "on" | "off";
 
@@ -18,9 +18,8 @@ function summaryOf(status: AirStatus): string {
   if (status.humidify !== null) {
     parts.push(status.humidify ? "加湿あり" : "加湿なし");
   }
-  const course = COURSE_CHOICES.find((choice) => choice.value === status.course);
-  if (course !== undefined) {
-    parts.push(course.label);
+  if (status.course !== null) {
+    parts.push(courseLabel(status.course));
   }
   return parts.join(" ・ ");
 }

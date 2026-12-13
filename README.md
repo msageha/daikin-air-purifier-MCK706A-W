@@ -77,7 +77,39 @@ curl http://127.0.0.1:8000/api/status
   "filter_drying": false,
   "deodorizing_filter_off_sign": false,
   "streamer_maintenance_sign": false,
-  "error_code": "00-00"
+  "error_code": "00-00",
+  "choices": {
+    "courses": {
+      "purify": [
+        "smart",
+        "manual",
+        "auto_fan",
+        "econo",
+        "pollen",
+        "circulator"
+      ],
+      "humidify": [
+        "smart",
+        "manual",
+        "auto_fan",
+        "econo",
+        "pollen",
+        "moist",
+        "circulator"
+      ]
+    },
+    "fan_speeds": {
+      "purify": ["quiet", "low", "standard", "turbo"],
+      "humidify": ["quiet", "low", "standard", "turbo"]
+    },
+    "humidity_settings": {
+      "manual": ["low", "standard", "high"],
+      "auto_fan": ["low", "standard", "high"],
+      "econo": ["low", "standard", "high"],
+      "pollen": ["low", "standard", "high"],
+      "circulator": ["low", "standard", "high"]
+    }
+  }
 }
 ```
 
@@ -93,6 +125,7 @@ curl http://127.0.0.1:8000/api/status
 | `*_sign`                               | お手入れのサイン (タンクが空・脱臭フィルター外れ・ストリーマのお手入れ)                            |
 | `filter_drying`                        | 加湿フィルターの乾燥運転中か                                                                       |
 | `error_code`                           | エラーコード。`00-00` が正常                                                                       |
+| `choices`                              | 本体が受け付けるコース・風量・湿度設定 ([指定できる値](#指定できる値))                             |
 
 本体が値を返さなかったフィールドは `null` になります。
 
@@ -123,7 +156,7 @@ curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json
 
 ### 指定できる値
 
-MCK706A で使える値です。
+MCK706A で使える値です。選べる値は本体が持ち、`/api/status` の `choices` が書き込み先ごとに返します。
 
 | 項目               | 値                                                                | 条件                                                          |
 | ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -131,7 +164,15 @@ MCK706A で使える値です。
 | `fan_speed`        | `quiet` `low` `standard` `turbo`                                  | 運転に効くのはコースが `manual` のときだけ                    |
 | `humidity_setting` | `low` `standard` `high`                                           | コースが `smart` / `moist` のときは本体が自動で決め、変更不可 |
 
-ほかの機種向けの値や、今の運転状態では選べない値を指定すると、本体に書き込まずに 409 を返します。
+書き込み先 (運転の側・コース) が受け付けない値を指定すると、本体に書き込まずに 409 を返します。
+
+| `choices` のフィールド | 内容                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------ |
+| `courses`              | 運転の側 (`purify`: 空気清浄のみ / `humidify`: 加湿) ごとに選べるコース              |
+| `fan_speeds`           | 運転の側ごとに選べる風量                                                             |
+| `humidity_settings`    | 湿度設定を持つコースごとに選べる湿度設定。ここに無いコースでは湿度設定を変えられない |
+
+本体が対応範囲を返さなかったか読めない値は `null` です。空のリストは、選べる値が無いことが分かっている状態です。
 
 本体は「空気清浄のみ」と「加湿」の運転ごとにコースと風量を持ち、片方を変えると数秒後にもう片方へ同じ値が入ります。湿度設定はコースごとに持ちます。コース・風量・湿度設定の書き込み先は、次の項目で指定できます。
 

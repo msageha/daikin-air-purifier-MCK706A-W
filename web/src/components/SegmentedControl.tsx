@@ -29,11 +29,10 @@ interface ButtonState {
   layout: "row" | "grid";
   busy: boolean;
   active: boolean;
-  unavailable: boolean;
   unselectable: boolean;
 }
 
-function buttonClassOf({ layout, busy, active, unavailable, unselectable }: ButtonState): string {
+function buttonClassOf({ layout, busy, active, unselectable }: ButtonState): string {
   const base =
     "flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-lg px-1 py-1 text-center text-base leading-tight transition-colors [line-break:strict] focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2";
   const cursor = busy ? "cursor-wait" : "disabled:cursor-not-allowed";
@@ -42,15 +41,15 @@ function buttonClassOf({ layout, busy, active, unavailable, unselectable }: Butt
       ? "border border-slate-200 dark:border-slate-700"
       : "border border-transparent";
   const tone =
-    active && !unavailable
+    active && !unselectable
       ? "border-sky-700 bg-sky-700 font-semibold text-white shadow-sm dark:border-sky-600 dark:bg-sky-700"
       : "bg-white text-slate-700 hover:enabled:not-aria-disabled:bg-sky-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:enabled:not-aria-disabled:bg-slate-700";
   // 選べないボタンは薄くする。送信中に押せないだけのボタンは、操作のたびに画面全体がちらつくので薄くしない。
-  // 変えられない項目の現在値は、読めるよう薄くせず、下線で示す。
+  // 選べない現在値は、読めるよう薄くせず、下線で示す。
   let mark = "";
   if (unselectable && !active) {
     mark = "opacity-40";
-  } else if (active && unavailable) {
+  } else if (active && unselectable) {
     mark = "underline decoration-2 underline-offset-4";
   }
   return [base, cursor, border, tone, mark].join(" ");
@@ -90,7 +89,7 @@ export function SegmentedControl<T extends string>({
           return (
             <button
               aria-pressed={active}
-              className={buttonClassOf({ layout, busy, active, unavailable, unselectable })}
+              className={buttonClassOf({ layout, busy, active, unselectable })}
               // 送信中は disabled にしない。押したボタンからフォーカスが外れ、キーボードで操作を続けられなくなる。
               aria-disabled={busy || undefined}
               disabled={unselectable}
