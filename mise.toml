@@ -13,7 +13,7 @@ typos = "1.52.2"
 zizmor = "1.33.1"
 # jactionlint が run: スクリプトの検査に使う。ローカルと CI で検査内容が変わらないように pin する
 shellcheck = "0.11.0"
-# web/ の build と検査に使う。Dockerfile の web の stage の node の image と pnpm の配布物も同じ版にする
+# web/ の build と検査に使う。Dockerfile の web の stage も mise.lock からこの版を入れる
 node = "26.14.0"
 pnpm = "12.27.0"
 
@@ -76,13 +76,20 @@ run = [
   "uv run --locked ruff format .",
 ]
 
+[tasks.install-web]
+description = "web UI の依存を web/pnpm-lock.yaml どおりに入れる。web UI のタスクが先に実行する"
+# ブランチの切り替えで pnpm-lock.yaml が変わっても、古い node_modules のまま検査や build を続けないよう、毎回 lockfile と揃える。
+run = "pnpm --dir web install --frozen-lockfile"
+
 [tasks.dev-web]
 description = "web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev のサーバーへ送る"
+depends = ["install-web"]
 dir = "{{config_root}}/web"
 run = "pnpm run dev"
 
 [tasks.openapi-types]
 description = "API の OpenAPI から、web UI の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint-web が先に実行する"
+depends = ["install-web"]
 # OpenAPI の生成は本体に接続しないが、settings の読み込みに DAIKIN_HOST が要るので、文書用のアドレス (RFC 5737) を渡す。
 run = """
 #!/usr/bin/env bash
@@ -110,11 +117,13 @@ exit "$status"
 
 [tasks.format-web]
 description = "web UI のファイルを整形し、import と CSS のプロパティを並べ替える"
+depends = ["install-web"]
 dir = "{{config_root}}/web"
 run = "pnpm run format"
 
 [tasks.build-web]
 description = "web UI をビルドし、API が /static/ で配信する api/src/api/static に置く"
+depends = ["install-web"]
 run = """
 #!/usr/bin/env bash
 set -euo pipefail

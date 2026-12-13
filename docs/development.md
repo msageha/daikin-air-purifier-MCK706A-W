@@ -147,24 +147,27 @@ ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise run zizmor
 
 ## 依存の更新
 
-Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock`、`Dockerfile` の node の image と pnpm の配布物、hook の `rev` と commitlint の依存、workflow の `uses:` の commit SHA、`dprint.json` の plugin を更新します。
+Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock` (Docker の build も node・pnpm を `mise.lock` から入れる)、`Dockerfile` のベースイメージ、hook の `rev` と commitlint の依存、workflow の `uses:` の commit SHA、`dprint.json` の plugin を更新します。
 
-更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は PR を作った回の次の実行で merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られます)。
+更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は PR を作った回の次の実行で merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られ、種類によらず人がレビューして merge します)。
 
-| 更新の種類                                                                 | PR                                                                 | merge                                                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| minor / patch / pin / digest (Docker のベースイメージと node・pnpm を含む) | 1 つの PR にまとめる                                               | 公開から 7 日後 (公開日時の無い Docker のベースイメージはすぐ)、CI が通れば自動 |
-| major                                                                      | 個別の PR (node・pnpm は `mise.toml` と `Dockerfile` を 1 つの PR) | 人がレビューして merge                                                          |
-| `api/uv.lock`・`web/pnpm-lock.yaml` の再解決 (lock file maintenance)       | 別の PR                                                            | CI が通れば自動                                                                 |
+| 更新の種類                                                                | PR                        | merge                            |
+| ------------------------------------------------------------------------- | ------------------------- | -------------------------------- |
+| minor / patch (node・pnpm と Docker Hub のイメージを含む)                 | 1 つの PR にまとめる      | 公開から 7 日後、CI が通れば自動 |
+| 版の変わらない digest・pin と、GHCR・GCR のベースイメージの minor / patch | 別の 1 つの PR にまとめる | 人がレビューして merge           |
+| major                                                                     | 個別の PR                 | 人がレビューして merge           |
+| `api/uv.lock`・`web/pnpm-lock.yaml` の再解決 (lock file maintenance)      | 別の PR                   | CI が通れば自動                  |
+
+- 版の変わらない digest の更新は、tag を別の commit や image に付け替えたときに起きます。乗っ取られた action やイメージの公開でもこの形になるので、自動では merge しません。
+- GHCR・GCR のベースイメージは Renovate が公開日時を取得できず、7 日の猶予を置けないので、自動では merge しません。
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
-| 変えるもの                                   | 一緒に変えるもの                                                                                                                                          |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いと CI の `mise install --locked` が失敗する)                                                                      |
-| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                                                                                            |
-| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                                                                                                 |
-| `mise.toml` の `node`・`pnpm`                | `Dockerfile` の node の image の tag と、pnpm の `ADD` の URL と sha256 (`mise.lock` の linux-x64・linux-arm64 の値)。Renovate は両方を同じ PR で更新する |
+| 変えるもの                                   | 一緒に変えるもの                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いと CI の `mise install --locked` が失敗する) |
+| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                       |
+| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                            |
 
 ## CI
 

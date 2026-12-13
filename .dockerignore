@@ -1,4 +1,6 @@
 *
+!mise.toml
+!mise.lock
 !api/.python-version
 !api/pyproject.toml
 !api/uv.lock
