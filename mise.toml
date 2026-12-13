@@ -3,9 +3,9 @@
 # Python 本体は mise ではなく uv が管理する (api/.python-version の minor を取得する)。
 [tools]
 uv = "0.13.13"
-prek = "0.5.12"
+prek = "0.6.0"
 # actionlint の後継の fork。aqua の backend で入れ、取得物を checksum と GitHub の attestation で検証する (mise.lock の provenance)。
-"aqua:jdx/jactionlint" = "2.7.0"
+"aqua:jdx/jactionlint" = "2.7.1"
 dprint = "0.66.1"
 gitleaks = "8.30.1"
 hadolint = "2.15.1"
