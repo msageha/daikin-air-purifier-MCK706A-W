@@ -100,7 +100,7 @@ async def read(body: ReadRequest, *, service: Service) -> dict[str, Any]:
 @router.post("/write", tags=["raw"])
 async def write(body: WriteRequest, *, service: Service) -> dict[str, Any]:
     """任意プロパティへの生書き込み。confirm=true が必須。"""
-    result = await service.run(
+    result = await service.write(
         service.client.write, body.to, entity_path=body.entity_path, pv=body.pv
     )
     return {
@@ -111,28 +111,28 @@ async def write(body: WriteRequest, *, service: Service) -> dict[str, Any]:
 
 @router.post("/power", tags=["control"])
 async def power(body: PowerRequest, *, service: Service) -> dict[str, bool]:
-    await service.run(service.client.set_power, on=body.on)
+    await service.write(service.client.set_power, on=body.on)
     return {"power": body.on}
 
 
 @router.post("/humidify", tags=["control"])
 async def humidify(body: HumidifyRequest, *, service: Service) -> dict[str, bool]:
     """運転切替。加湿 + 空気清浄と、空気清浄のみを切り替える。"""
-    await service.run(service.client.set_humidify, on=body.on)
+    await service.write(service.client.set_humidify, on=body.on)
     return {"humidify": body.on}
 
 
 @router.post("/course", tags=["control"])
 async def course(body: CourseRequest, *, service: Service) -> dict[str, str]:
     """運転切替の側のコースを変える。その側で選べないコースは 409。"""
-    await service.run(service.client.set_course, body.course, humidify=body.humidify)
+    await service.write(service.client.set_course, body.course, humidify=body.humidify)
     return {"course": body.course}
 
 
 @router.post("/fan-speed", tags=["control"])
 async def fan_speed(body: FanSpeedRequest, *, service: Service) -> dict[str, str]:
     """運転切替の側の手動風量を変える。コースが manual でないと運転には反映されない。"""
-    await service.run(
+    await service.write(
         service.client.set_fan_speed, body.fan_speed, humidify=body.humidify
     )
     return {"fan_speed": body.fan_speed}
@@ -143,7 +143,7 @@ async def humidity_setting(
     body: HumiditySettingRequest, *, service: Service
 ) -> dict[str, str]:
     """コースに対する湿度設定を変える。そのコースの湿度が自動のときは 409。"""
-    await service.run(
+    await service.write(
         service.client.set_humidity_setting,
         body.humidity_setting,
         course=body.course,

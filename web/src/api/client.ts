@@ -13,48 +13,44 @@ const client = createClient<paths>({ baseUrl: "/" });
  */
 const REQUEST_TIMEOUT_MS = 30_000;
 
-/**
- * 呼び出し元の中断と、期限による打ち切りの両方で止まる signal。
- * AbortSignal.any は Safari 17.4 より前に無いので、呼び出し元の中断を自前で引き継ぐ。
- */
-function withTimeout(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  if (signal === undefined) {
-    return timeout;
-  }
-  const controller = new AbortController();
-  const abort = (source: AbortSignal) => controller.abort(source.reason);
-  signal.addEventListener("abort", () => abort(signal), { once: true });
-  timeout.addEventListener("abort", () => abort(timeout), { once: true });
-  return controller.signal;
-}
-
 type FetchResult<T> = ({ data: T; error?: never } | { data?: never; error: unknown }) & {
   response: Response;
 };
 
-async function unwrap<T>(call: Promise<FetchResult<T>>): Promise<T> {
+/**
+ * send に、呼び出し元の中断 (signal) と期限 (REQUEST_TIMEOUT_MS) の両方で止まる signal を渡して要求を送る。
+ * 呼び出し元が中断したときは fetch の reject をそのまま投げ、それ以外の失敗は ApiError にする。
+ * 中断か期限切れかは、fetch が投げる例外の種類ではなく signal の状態で決める (fetch が中断の理由を
+ * AbortError に置き換えるブラウザがある)。AbortSignal.any は Safari 17.4 より前に無いので、自前で合成する。
+ */
+async function request<T>(
+  send: (signal: AbortSignal) => Promise<FetchResult<T>>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const controller = new AbortController();
+  for (const source of signal === undefined ? [timeout] : [signal, timeout]) {
+    source.addEventListener("abort", () => controller.abort(source.reason), { once: true });
+  }
   let result: FetchResult<T>;
   try {
-    result = await call;
+    result = await send(controller.signal);
   } catch (cause) {
-    if (cause instanceof DOMException && cause.name === "AbortError") {
+    if (signal?.aborted === true) {
       throw cause;
     }
-    // `AbortSignal.timeout` で打ち切られた fetch は、TimeoutError の DOMException で reject する。
-    const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
     const message = cause instanceof Error ? cause.message : String(cause);
-    throw new ApiError(`the API could not be reached: ${message}`, { status: 0, timedOut, cause });
+    throw new ApiError(`the API could not be reached: ${message}`, {
+      status: 0,
+      timedOut: timeout.aborted,
+      cause,
+    });
   }
-  const { data, error, response } = result;
+  const { data, response } = result;
   if (data !== undefined) {
     return data;
   }
-  // API は失敗の理由を `detail` で返す。入力の検証エラー (422) の `detail` は文字列ではなく配列になる。
-  const detail =
-    typeof error === "object" && error !== null && "detail" in error ? error.detail : null;
-  const message = typeof detail === "string" ? detail : `HTTP ${response.status}`;
-  throw new ApiError(message, { status: response.status });
+  throw new ApiError(`HTTP ${response.status}`, { status: response.status });
 }
 
 export type AirStatus = components["schemas"]["AirStatus"];
@@ -84,15 +80,15 @@ export class ApiError extends Error {
 }
 
 export function fetchStatus(signal: AbortSignal): Promise<AirStatus> {
-  return unwrap(client.GET("/api/status", { signal: withTimeout(signal) }));
+  return request((combined) => client.GET("/api/status", { signal: combined }), signal);
 }
 
 export async function setPower(on: boolean): Promise<void> {
-  await unwrap(client.POST("/api/power", { body: { on }, signal: withTimeout() }));
+  await request((signal) => client.POST("/api/power", { body: { on }, signal }));
 }
 
 export async function setHumidify(on: boolean): Promise<void> {
-  await unwrap(client.POST("/api/humidify", { body: { on }, signal: withTimeout() }));
+  await request((signal) => client.POST("/api/humidify", { body: { on }, signal }));
 }
 
 /**
@@ -104,18 +100,15 @@ export async function setCourse(
   course: Course,
   { humidify }: { humidify: boolean },
 ): Promise<void> {
-  await unwrap(client.POST("/api/course", { body: { course, humidify }, signal: withTimeout() }));
+  await request((signal) => client.POST("/api/course", { body: { course, humidify }, signal }));
 }
 
 export async function setFanSpeed(
   fanSpeed: FanSpeed,
   { humidify }: { humidify: boolean },
 ): Promise<void> {
-  await unwrap(
-    client.POST("/api/fan-speed", {
-      body: { fan_speed: fanSpeed, humidify },
-      signal: withTimeout(),
-    }),
+  await request((signal) =>
+    client.POST("/api/fan-speed", { body: { fan_speed: fanSpeed, humidify }, signal }),
   );
 }
 
@@ -123,10 +116,10 @@ export async function setHumiditySetting(
   humiditySetting: HumiditySetting,
   { course }: { course: Course },
 ): Promise<void> {
-  await unwrap(
+  await request((signal) =>
     client.POST("/api/humidity-setting", {
       body: { humidity_setting: humiditySetting, course },
-      signal: withTimeout(),
+      signal,
     }),
   );
 }
