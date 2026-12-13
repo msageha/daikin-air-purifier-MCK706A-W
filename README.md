@@ -277,6 +277,12 @@ Docker イメージを build し、read-only・capability なしで起動して 
 
 キャッシュと coverage の生成物を削除する
 
+## `commitlint`
+
+- **Usage:** `commitlint`
+
+commit message を Conventional Commits で検査する。commit-msg の hook が message のファイルを --edit &lt;file> で渡して実行する
+
 ## `dev`
 
 - **Usage:** `dev`

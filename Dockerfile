@@ -3,7 +3,7 @@
 # node と pnpm は、手元と CI と同じく mise.lock の版と配布物 (checksum で検証する) を mise で入れる。
 # node の公式 image を使うと、Renovate が image の tag を mise.toml の node と別に選び (Docker Hub の tag は push し直す
 # たびに公開日時が更新され、7 日の猶予の起点がずれる)、版が食い違う。
-FROM jdxcode/mise:2026.12.3-debian@sha256:4af4af0fdd0545c9bc5a7cde5522501d7745a055d53917e9ed445039d3702096 AS web
+FROM jdxcode/mise:2026.12.6-debian@sha256:77e96cc1a2cb0c200de89e4a1377d7818c492f87a35dad9f3f37a2e71defa251 AS web
 
 # mise.toml のほかのツールと postinstall の hook (uv と git hooks を使う) は web の build に要らないので使わない。
 ENV MISE_ENABLE_TOOLS=node,pnpm \
