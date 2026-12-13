@@ -4,24 +4,25 @@
 [tools]
 uv = "0.13.10"
 prek = "0.5.12"
-actionlint = "1.7.12"
+# actionlint の後継の fork。aqua の backend で入れ、取得物を checksum と GitHub の attestation で検証する (mise.lock の provenance)。
+"aqua:jdx/jactionlint" = "2.7.0"
 dprint = "0.65.0"
 gitleaks = "8.30.1"
 hadolint = "2.15.1"
 typos = "1.52.2"
 zizmor = "1.33.1"
-# actionlint は PATH に shellcheck があるときだけ run: スクリプトを検査するため、
-# ローカルと CI で検査内容が変わらないように pin する
+# jactionlint が run: スクリプトの検査に使う。ローカルと CI で検査内容が変わらないように pin する
 shellcheck = "0.11.0"
+# web/ の build と検査に使う。Dockerfile の web の stage の node の image と pnpm の配布物も同じ版にする
 node = "26.14.0"
-pnpm = "12.26.0"
+pnpm = "12.27.0"
 
-[tasks."dev:api"]
+[tasks.dev]
 description = "API の開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する"
 dir = "{{config_root}}/api"
-run = "uv run uvicorn main:app --reload --app-dir src --host 127.0.0.1 --port 8000"
+run = "uv run --locked uvicorn main:app --reload --app-dir src --host 127.0.0.1 --port 8000"
 
-[tasks."test:api"]
+[tasks.test]
 description = "API のテストを並列に実行し、coverage を表示する。実機には接続しない"
 dir = "{{config_root}}/api"
 # 計測は worker・API サーバーのプロセスごとの断片に分かれ、report がまとめて集計する。
@@ -44,7 +45,7 @@ if ! uv run --locked python -c 'import json, sys; files = json.load(open(sys.arg
 fi
 """
 
-[tasks."lint:api"]
+[tasks.lint]
 description = "API の Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する"
 dir = "{{config_root}}/api"
 # 1 つ目の失敗で止めず、全部の検査の結果を出してから失敗を返す。
@@ -58,7 +59,15 @@ uv run --locked ty check || status=1
 exit "$status"
 """
 
-[tasks."format:api"]
+# --persona auditor: false positive を含めて全 finding を出す最も厳しい設定。
+# --strict-collection: 解析できない入力を黙って飛ばさず失敗にする。
+# --no-ignores / --no-config: inline の ignore コメントと設定ファイルによる除外・audit の無効化を効かせない。
+# online audit (impostor-commit 等) は ZIZMOR_GITHUB_TOKEN / GH_TOKEN / GITHUB_TOKEN のどれかがあるときだけ走る。
+[tasks.zizmor]
+description = "GitHub Actions の workflow と .pre-commit-config.yaml を zizmor で監査する。online audit には ZIZMOR_GITHUB_TOKEN が要る"
+run = "zizmor --persona auditor --strict-collection --no-ignores --no-config ."
+
+[tasks.format]
 description = "API の Python のファイルを整形し、import を並べ替える"
 dir = "{{config_root}}/api"
 # ruff format は import を並べ替えないので、import の並びの規則 (I) の修正を先に適用する。
@@ -67,26 +76,26 @@ run = [
   "uv run --locked ruff format .",
 ]
 
-[tasks."dev:web"]
-description = "web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev:api のサーバーへ送る"
+[tasks.dev-web]
+description = "web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev のサーバーへ送る"
 dir = "{{config_root}}/web"
 run = "pnpm run dev"
 
 [tasks.openapi-types]
-description = "API の OpenAPI schema を web/openapi.json に書き出し、web の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint:web が先に実行する"
+description = "API の OpenAPI から、web UI の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint-web が先に実行する"
 # OpenAPI の生成は本体に接続しないが、settings の読み込みに DAIKIN_HOST が要るので、文書用のアドレス (RFC 5737) を渡す。
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-DAIKIN_HOST=http://192.0.2.1 PYTHONPATH=api/src uv run --locked --project api python -c '
-import json, sys
-from main import app
-json.dump(app.openapi(), sys.stdout, ensure_ascii=False, indent=2)
-' > web/openapi.json
-pnpm --dir web exec openapi-typescript openapi.json --output src/api/schema.d.ts
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+DAIKIN_HOST=http://192.0.2.1 PYTHONPATH=api/src \
+  uv run --locked --project api python -c 'import json, sys; from main import app; json.dump(app.openapi(), sys.stdout)' \
+  > "$work/openapi.json"
+pnpm --dir web exec openapi-typescript "$work/openapi.json" --output src/api/schema.d.ts
 """
 
-[tasks."lint:web"]
+[tasks.lint-web]
 description = "web UI の型 (astro check)、lint と整形 (biome) を検査する"
 depends = ["openapi-types"]
 dir = "{{config_root}}/web"
@@ -99,12 +108,12 @@ pnpm exec biome check --error-on-warnings . || status=1
 exit "$status"
 """
 
-[tasks."format:web"]
+[tasks.format-web]
 description = "web UI のファイルを整形し、import と CSS のプロパティを並べ替える"
 dir = "{{config_root}}/web"
 run = "pnpm run format"
 
-[tasks."build:web"]
+[tasks.build-web]
 description = "web UI をビルドし、API が /static/ で配信する api/src/api/static に置く"
 run = """
 #!/usr/bin/env bash
@@ -113,42 +122,6 @@ pnpm --dir web run build
 find api/src/api/static -mindepth 1 ! -name .gitkeep -delete
 cp -R web/dist/. api/src/api/static/
 """
-
-[tasks.check-docker-pins]
-description = "Dockerfile の node の image と pnpm の配布物が、mise.lock の node・pnpm と同じ版か検査する"
-# Renovate は mise と Dockerfile の更新候補を別々に選ぶ (Docker Hub の tag が公開から 7 日に満たないと、mise 側だけが上がる) ので、
-# 片方だけを上げた変更をこの検査 (pre-commit の docker-pins hook) で止める。
-run = '''
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.11"
-# ///
-import re
-import sys
-import tomllib
-from pathlib import Path
-
-tools = tomllib.loads(Path("mise.lock").read_text(encoding="utf-8"))["tools"]
-dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
-(node,) = tools["node"]
-(pnpm,) = tools["pnpm"]
-errors = []
-node_tags = re.findall(r"^FROM node:(\S+?)-", dockerfile, flags=re.MULTILINE)
-if node_tags != [node["version"]]:
-    errors.append(f"node image {node_tags} != mise.lock node {node['version']}")
-pnpm_assets = set(
-    re.findall(r"--checksum=(sha256:[0-9a-f]+)\s*\\\s*(https://github\.com/pnpm/\S+)", dockerfile)
-)
-locked_assets = {
-    (pnpm[f"platforms.{platform}"]["checksum"], pnpm[f"platforms.{platform}"]["url"])
-    for platform in ("linux-x64", "linux-arm64")
-}
-if pnpm_assets != locked_assets:
-    errors.append(f"pnpm assets {sorted(pnpm_assets)} != mise.lock {sorted(locked_assets)}")
-for error in errors:
-    print(f"Dockerfile does not match mise.lock: {error}", file=sys.stderr)
-sys.exit(1 if errors else 0)
-'''
 
 [tasks.pre-commit]
 description = "commit 時の hook を、no-commit-to-branch を除いて git が追跡する全ファイルに実行する (CI の prek job の Run prek step と同じ検査)。整形する hook はファイルを書き換える"
@@ -160,9 +133,69 @@ description = "Docker イメージ daikin-mck706a-api:latest を build する"
 run = "docker build -t daikin-mck706a-api:latest ."
 
 [tasks.run-image]
-description = "Docker イメージを port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す"
-# -e NAME (値なし) は設定されている変数だけを渡すので、未設定の任意項目にはアプリ (settings.py) の既定値が使われる
-run = "docker run --rm -p 8000:8000 -e DAIKIN_HOST -e TIMEOUT daikin-mck706a-api:latest"
+description = "Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す"
+depends = ["build-image"]
+# -e NAME (値なし) は設定されている変数だけを渡すので、未設定の任意項目にはアプリ (api/src/settings.py) の既定値が使われる
+run = "docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -p 8000:8000 -e DAIKIN_HOST -e TIMEOUT daikin-mck706a-api:latest"
+
+[tasks.check-image]
+description = "Docker イメージを build し、read-only・capability なしで起動して /api/health と web UI が応答するかを確かめる (CI の image job と同じ)。本体には接続しない"
+depends = ["build-image"]
+# /api/health と web UI は本体に接続しないので、文書用のアドレス (RFC 5737) で起動できる。host 側の port は空きを Docker に選ばせ、開発サーバーと衝突させない。
+run = """
+body=$(mktemp)
+container=$(docker create --read-only --cap-drop ALL --security-opt no-new-privileges \\
+  -p 127.0.0.1::8000 -e DAIKIN_HOST=http://192.0.2.1 daikin-mck706a-api:latest)
+# 失敗したときは (起動直後に終了して docker port が失敗した場合も) container のログを出してから片付ける
+trap 'rc=$?; [ "$rc" -eq 0 ] || docker logs "$container"; docker rm -f "$container" >/dev/null; rm -f "$body"; exit "$rc"' EXIT
+trap 'exit 130' INT TERM
+docker start "$container" >/dev/null
+base="http://$(docker port "$container" 8000/tcp)"
+# -f は 3xx を成功とみなすので使わず、curl の成否と status code が 200 であることの両方を見る
+if ! status=$(curl -sS -o /dev/null -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 --retry 10 --retry-all-errors --retry-delay 1 "$base/api/health") \\
+  || [ "$status" != 200 ]; then
+  echo "GET /api/health failed (status: $status)" >&2
+  exit 1
+fi
+# web UI: / が /static/ へ redirect し、各ページの HTML と、それが読む JavaScript・CSS と、JavaScript が import するファイルがすべて取れるか
+# (build の base と配信の mount のずれや、イメージに入れ損ねたファイルを検出する)
+redirect=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --noproxy 127.0.0.1 --max-time 5 "$base/")
+if [ "$redirect" != "307 $base/static/" ]; then
+  echo "GET / did not redirect to /static/ ($redirect)" >&2
+  exit 1
+fi
+for page in /static/; do
+  if ! status=$(curl -sS -o "$body" -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$page") \\
+    || [ "$status" != 200 ]; then
+    echo "GET $page failed (status: $status)" >&2
+    exit 1
+  fi
+  assets=$(grep -oE '/static/_astro/[^"]+[.](js|css)' "$body" | sort -u)
+  # 操作のボタンは JavaScript で動くので、JavaScript を読まないページは壊れている
+  if ! printf '%s\n' "$assets" | grep -q '[.]js$'; then
+    echo "web UI page $page loads no JavaScript" >&2
+    exit 1
+  fi
+  checked=" "
+  while [ -n "$assets" ]; do
+    imported=""
+    for asset in $assets; do
+      case "$checked" in *" $asset "*) continue ;; esac
+      checked="$checked$asset "
+      if ! status=$(curl -sS -o "$body" -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$asset") \\
+        || [ "$status" != 200 ]; then
+        echo "GET $asset failed (status: $status)" >&2
+        exit 1
+      fi
+      # build した JavaScript は、同じディレクトリのファイルを "./<name>.js" で import する
+      case "$asset" in
+        *.js) imported="$imported $(grep -oE '"[.]/[^"]+[.]js"' "$body" | tr -d '"' | sed 's#^[.]/#/static/_astro/#' | tr '\n' ' ')" ;;
+      esac
+    done
+    assets=$imported
+  done
+done
+"""
 
 [tasks.clean]
 description = "キャッシュと coverage の生成物を削除する"
@@ -173,72 +206,8 @@ run = [
 ]
 
 [tasks.docs]
-description = "README.md のタスク一覧を、mise.toml のタスクの説明から作り直す"
-# mise generate task-docs はタスクごとに見出しを作り、README の節と同じ階層に並ぶので、1 タスク 1 行の表にして埋め込む。
-# mise tasks ls は親ディレクトリや mise.local.toml のタスクも列挙するので、このリポジトリの mise.toml だけを読む。
-# 表は dprint が整形しない範囲 (dprint-ignore) に置く。整形すると、次の commit でこのタスクが書き戻して hook が失敗し続けるため。
-run = '''
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.11"
-# ///
-import tomllib
-from pathlib import Path
-
-
-def cell(task: object) -> str:
-    # 説明の無いタスクと文字列だけで定義したタスクは空欄にする。改行は行を、| は列を崩すので置き換える。
-    text = task.get("description", "") if isinstance(task, dict) else ""
-    return " ".join(text.splitlines()).replace("|", r"\|")
-
-
-tasks = tomllib.loads(Path("mise.toml").read_text(encoding="utf-8"))["tasks"]
-rows = "".join(f"| `{name}` | {cell(tasks[name])} |\n" for name in sorted(tasks))
-readme = Path("README.md")
-head, rest = readme.read_text(encoding="utf-8").split("<!-- mise-tasks -->\n", 1)
-_, tail = rest.split("<!-- /mise-tasks -->", 1)
-table = f"<!-- mise-tasks -->\n| Task | 内容 |\n| --- | --- |\n{rows}<!-- /mise-tasks -->"
-readme.write_text(head + table + tail, encoding="utf-8")
-'''
-
-# template から生成したリポジトリで実行し、共通ファイルが template の main からどれだけ離れたかを見る。
-# README.md / CODEOWNERS / mise.lock はリポジトリ固有に書き換える前提なので対象外。
-# CLAUDE.md・fnox.toml・claude.yaml・claude-sweep.yaml は、このリポジトリでは使わないので持たない (対象外)。
-[tasks.template-diff]
-description = "dope-corp/template から取り込んだ共通ファイルと、template の main との差分を表示する"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-repo="dope-corp/template"
-files=(
-  .editorconfig .gitattributes .gitignore .pre-commit-config.yaml commitlint.config.mjs
-  dprint.json mise.toml renovate.json
-  .github/PULL_REQUEST_TEMPLATE.md
-  .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/bug_report.yaml .github/ISSUE_TEMPLATE/feature_request.yaml
-  .github/workflows/ci.yaml
-)
-err="$(mktemp)"
-trap 'rm -f "${err}"' EXIT
-failed=0
-for f in "${files[@]}"; do
-  if ! upstream="$(gh api "repos/${repo}/contents/${f}" -H 'Accept: application/vnd.github.raw+json' 2>"${err}")"; then
-    # 404 は template 側に無いファイル (skip)。それ以外 (未認証・通信障害・rate limit) は比較できていないので失敗にする
-    if grep -q 'HTTP 404' "${err}"; then
-      echo "!! ${f}: not in ${repo} main (skipped)"
-    else
-      echo "!! ${f}: fetch failed: $(cat "${err}")" >&2
-      failed=1
-    fi
-    continue
-  fi
-  if [[ ! -f "${f}" ]]; then
-    echo "!! ${f}: missing locally"
-    continue
-  fi
-  diff -u --label "template/${f}" --label "${f}" <(printf '%s\n' "${upstream}") "${f}" || true
-done
-exit "${failed}"
-'''
+description = "README.md のタスク一覧を、mise.toml のタスクの定義から生成し直す。mise.toml か README.md を commit するときは hook が自動で実行する"
+run = "mise generate task-docs --inject --output README.md"
 
 [hooks]
 # uv sync で api/.venv を、pnpm install で web/node_modules を用意し、prek install で git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) を登録する。
@@ -256,3 +225,6 @@ ASTRO_TELEMETRY_DISABLED = "1"
 
 [settings]
 lockfile = true
+# Renovate の minimumReleaseAge と揃え、mise が版を解決するとき (版を固定しない指定と mise lock --bump) に公開から 7 日未満の版を使わない。
+# exact version の指定には効かないので、[tools] の版の更新は Renovate の minimumReleaseAge が 7 日待つ。
+minimum_release_age = "7d"

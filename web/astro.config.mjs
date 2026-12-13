@@ -26,7 +26,7 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     server: {
-      // astro dev だけ API と origin が分かれるので、API (`mise run dev:api`) へ proxy する。
+      // astro dev だけ API と origin が分かれるので、API (`mise run dev`) へ proxy する。
       proxy: { "/api": "http://127.0.0.1:8000" },
     },
   },

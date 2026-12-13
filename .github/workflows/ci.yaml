@@ -14,11 +14,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 # job の name がそのまま required status check の名前になる (docs/development.md「GitHub リポジトリ設定」参照)。
+# runner は ubuntu-latest のような alias にしない。GitHub が alias の指す image を移すと、このリポジトリの変更なしに壊れうる。
 jobs:
   prek:
     name: prek
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -30,21 +35,22 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-      # lint-api hook (mise run lint:api) は uv run --locked で動くため、api/uv.lock と api/pyproject.toml の不整合もここで失敗する
-      - name: Run prek
-        run: mise run pre-commit
-
       # prek の zizmor hook は token が無く offline audit だけになるので、online audit
       # (impostor-commit・known-vulnerable-actions 等) を含めてここで実行する。
+      # prek が .pre-commit-config.yaml の hook repo を取得・実行する前に、その参照を監査する。
       # token は他の hook に渡さないよう、この step だけに渡す
       - name: Run zizmor with online audits
-        run: mise exec -- zizmor --persona auditor --strict-collection --no-ignores --no-config .
+        run: mise run zizmor
         env:
           ZIZMOR_GITHUB_TOKEN: ${{ github.token }}
 
+      # lint hook (mise run lint) は uv run --locked で動くため、api/uv.lock と api/pyproject.toml の不整合もここで失敗する
+      - name: Run prek
+        run: mise run pre-commit
+
   gitleaks:
     name: gitleaks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -54,15 +60,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # この job が使う gitleaks だけを入れる。postinstall の hook (uv sync・pnpm install・git hooks の登録) は
+      # 入れていないツールを使うので走らせない。
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: gitleaks
+        env:
+          MISE_NO_HOOKS: "1"
 
       - name: Run gitleaks
-        run: mise exec -- gitleaks git --redact -v .
+        run: mise exec gitleaks -- gitleaks git --redact -v .
 
   verify:
     name: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -70,15 +82,45 @@ jobs:
         with:
           persist-credentials: false
 
+      # テストが使うのは uv (と api/uv.lock の依存) だけなので、ほかのツールは入れない。
+      # postinstall の hook (uv sync・pnpm install・git hooks の登録) は入れていないツールを使うので走らせない。
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: uv
+        env:
+          MISE_NO_HOOKS: "1"
 
       - name: Run tests
-        run: mise run test:api
+        run: mise run --skip-tools test
 
-      - name: Build the web UI
-        run: mise run build:web
+  # ランナーの distroless には shell が無く、builder から写した Python と venv は base や uv の更新で壊れうるので、
+  # 両 arch で実際に build して起動を確かめる。
+  image:
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # Dockerfile は node・pnpm を mise とは別に固定するので、image を build して確かめる。
-      - name: Build the Docker image
-        run: mise run build-image
+      # check-image が使うのは runner の docker と curl だけなので、mise 本体だけを入れ、ツールの導入・キャッシュの
+      # 復元・postinstall の hook (uv sync・pnpm install・git hooks の登録) を省く。
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: false
+          cache: false
+
+      - name: Build and check the image
+        run: mise run --skip-tools check-image

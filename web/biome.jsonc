@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!dist", "!.astro", "!openapi.json", "!pnpm-lock.yaml", "!src/api/schema.d.ts"]
+    "includes": ["**", "!dist", "!.astro", "!pnpm-lock.yaml", "!src/api/schema.d.ts"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -36,6 +36,9 @@
       },
       "complexity": {
         "preset": "all",
+        // tsconfig (astro の strictest) の noPropertyAccessFromIndexSignature は、index signature の型の項目を ["key"] で読ませる。
+        // このルールは逆に .key を求めるので、型検査に合わせて外す。
+        "useLiteralKeys": "off",
         // JSX で画面を組み立てる関数は長くなる。行数で機械的に分割すると、画面の構造を追いにくくなる。
         "noExcessiveLinesPerFunction": "off"
       },
