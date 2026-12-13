@@ -102,29 +102,32 @@ class DeviceInfo(_ResponseModel):
     )
 
 
+class CourseChoices(_ResponseModel):
+    """運転切替の側ごとに選べるコース。本体が対応範囲を返さなかった (または読めない) 側は None。"""
+
+    purify: list[Course] | None = Field(description="空気清浄のみの側で選べるコース")
+    humidify: list[Course] | None = Field(
+        description="加湿 + 空気清浄の側で選べるコース"
+    )
+
+
+class FanSpeedChoices(_ResponseModel):
+    """運転切替の側ごとに選べる手動風量。本体が対応範囲を返さなかった (または読めない) 側は None。"""
+
+    purify: list[FanSpeed] | None = Field(description="空気清浄のみの側で選べる風量")
+    humidify: list[FanSpeed] | None = Field(
+        description="加湿 + 空気清浄の側で選べる風量"
+    )
+
+
 class SettingChoices(_ResponseModel):
-    """
-    本体が今の状態で受け付ける設定値 (各プロパティの md.mx)。値は定義順。
+    """本体が受け付ける設定値 (各プロパティの md.mx)。書き込み API の書き込み先ごとに持ち、値は定義順。"""
 
-    本体が対応範囲を返さなかった (または読めない) 項目と、対象の運転切替の側やコースが分からない項目は None。
-    """
-
-    purify_courses: list[Course] | None = Field(
-        default=None, description="空気清浄のみの側で選べるコース"
-    )
-    humidify_courses: list[Course] | None = Field(
-        default=None, description="加湿 + 空気清浄の側で選べるコース"
-    )
-    auto_humidity_courses: list[Course] | None = Field(
-        default=None,
-        description="humidify_courses のうち、湿度設定を持たず、本体が湿度を自動で決めるコース",
-    )
-    fan_speeds: list[FanSpeed] | None = Field(
-        default=None, description="現在の運転切替の側で選べる手動風量"
-    )
-    humidity_settings: list[HumiditySetting] | None = Field(
-        default=None,
-        description="加湿 + 空気清浄の側のコースで選べる湿度設定。そのコースが湿度設定のプロパティを持たない (湿度が自動の) ときは空、プロパティはあるが対応範囲が分からないときは None",
+    courses: CourseChoices
+    fan_speeds: FanSpeedChoices
+    humidity_settings: dict[Course, list[HumiditySetting] | None] = Field(
+        description="湿度設定を持つコースごとに選べる湿度設定 (本体が対応範囲を返さなかったコースは None)。"
+        "ここに無いコースは湿度設定を持たず、変えられない (MCK706A の smart / moist は本体が湿度を自動で決める)",
     )
 
 
@@ -149,7 +152,7 @@ class AirStatus(_ResponseModel):
     )
     humidity_setting: HumiditySetting | None = Field(
         default=None,
-        description="加湿側 (humidify が true のときに使われる) コースに対する湿度設定。そのコースの湿度が自動 (choices.auto_humidity_courses) のときは None",
+        description="加湿側 (humidify が true のときに使われる) コースに対する湿度設定。そのコースが湿度設定を持たない (choices.humidity_settings に無い) ときは None",
         examples=[HumiditySetting.LOW],
     )
     temperature_c: float | None = Field(
@@ -197,7 +200,7 @@ class AirStatus(_ResponseModel):
         examples=["00-00"],
     )
     choices: SettingChoices = Field(
-        description="コース・風量・湿度設定で、本体が今の状態で受け付ける値",
+        description="コース・風量・湿度設定で、本体が受け付ける値",
     )
 
 

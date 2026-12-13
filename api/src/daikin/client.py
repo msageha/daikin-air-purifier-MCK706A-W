@@ -20,9 +20,11 @@ from daikin.exceptions import DaikinConnectionError, DaikinError, DaikinUnsuppor
 from daikin.models import (
     AirStatus,
     Course,
+    CourseChoices,
     DecodedLeaf,
     DeviceInfo,
     FanSpeed,
+    FanSpeedChoices,
     HumiditySetting,
     MultireqResponse,
     SettingChoices,
@@ -209,18 +211,12 @@ class DaikinClient:
                 HUMIDITY_SETTING_PATHS[humidify_course],
                 decoder=_hex_to_humidity_setting,
             )
-        course = fan_speed = fan_speeds = None
+        course = fan_speed = None
         if humidify is not None:
             course = status.decode(COURSE_PATHS[humidify], decoder=_hex_to_course)
             fan_speed = status.decode(
                 FAN_SPEED_PATHS[humidify], decoder=_hex_to_fan_speed
             )
-            fan_speeds = _supported_values(
-                status, path=FAN_SPEED_PATHS[humidify], enum=FanSpeed
-            )
-        humidify_courses = _supported_values(
-            status, path=COURSE_PATHS[True], enum=Course
-        )
         return AirStatus(
             power=status.decode(POWER_PATH, decoder=hex_to_bool),
             humidify=humidify,
@@ -246,23 +242,7 @@ class DaikinClient:
                 STREAMER_MAINTENANCE_SIGN_PATH, decoder=hex_to_bool
             ),
             error_code=status.decode(ERROR_CODE_PATH, decoder=hex_to_ascii),
-            choices=SettingChoices(
-                purify_courses=_supported_values(
-                    status, path=COURSE_PATHS[False], enum=Course
-                ),
-                humidify_courses=humidify_courses,
-                auto_humidity_courses=None
-                if humidify_courses is None
-                else [
-                    c
-                    for c in humidify_courses
-                    if not _has_humidity_setting(status, course=c)
-                ],
-                fan_speeds=fan_speeds,
-                humidity_settings=None
-                if humidify_course is None
-                else _humidity_setting_values(status, course=humidify_course),
-            ),
+            choices=_setting_choices(status),
         )
 
     def status_tree(self) -> dict[str, DecodedLeaf]:
@@ -347,12 +327,12 @@ class DaikinClient:
             course = status.decode(COURSE_PATHS[True], decoder=_hex_to_course)
         if course is None:
             raise DaikinError("Unit did not report the humidify-side course")
-        if not _has_humidity_setting(status, course=course):
+        path = HUMIDITY_SETTING_PATHS[course]
+        if path not in status.leaves:
             raise DaikinUnsupportedError(
                 f"Unit has no humidity setting for course {course}"
                 " (humidity is automatic or the course is not supported)"
             )
-        path = HUMIDITY_SETTING_PATHS[course]
         code = HUMIDITY_SETTING_CODES[setting]
         _require_supported(
             status, path=path, code=code, what=f"humidity setting {setting}"
@@ -406,9 +386,9 @@ def _decode_mask(mask: object) -> int:
     Raises:
         ValueError: 1 バイト以上の 16 進文字列でない (空文字は 0 と区別できないので受け付けない)。
     """
-    if not isinstance(mask, str) or not bytes.fromhex(mask):
+    if not isinstance(mask, str) or not (data := bytes.fromhex(mask)):
         raise ValueError(f"md.mx is not a non-empty hex string: {mask!r}")
-    return hex_to_int(mask)
+    return int.from_bytes(data, "little")
 
 
 def _supported_values[E: StrEnum](
@@ -428,18 +408,21 @@ def _supported_values[E: StrEnum](
     return [member for code, member in enumerate(enum) if (supported >> code) & 1]
 
 
-def _has_humidity_setting(tree: PropertyTree, *, course: Course) -> bool:
-    return HUMIDITY_SETTING_PATHS[course] in tree.leaves
-
-
-def _humidity_setting_values(
-    tree: PropertyTree, *, course: Course
-) -> list[HumiditySetting] | None:
-    """course で選べる湿度設定。course が湿度設定を持たない (湿度が自動の) ときは空。"""
-    if not _has_humidity_setting(tree, course=course):
-        return []
-    return _supported_values(
-        tree, path=HUMIDITY_SETTING_PATHS[course], enum=HumiditySetting
+def _setting_choices(tree: PropertyTree) -> SettingChoices:
+    return SettingChoices(
+        courses=CourseChoices(
+            purify=_supported_values(tree, path=COURSE_PATHS[False], enum=Course),
+            humidify=_supported_values(tree, path=COURSE_PATHS[True], enum=Course),
+        ),
+        fan_speeds=FanSpeedChoices(
+            purify=_supported_values(tree, path=FAN_SPEED_PATHS[False], enum=FanSpeed),
+            humidify=_supported_values(tree, path=FAN_SPEED_PATHS[True], enum=FanSpeed),
+        ),
+        humidity_settings={
+            course: _supported_values(tree, path=path, enum=HumiditySetting)
+            for course, path in HUMIDITY_SETTING_PATHS.items()
+            if path in tree.leaves
+        },
     )
 
 

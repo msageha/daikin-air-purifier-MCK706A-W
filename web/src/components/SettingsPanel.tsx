@@ -31,51 +31,56 @@ interface ControlView<T extends string> {
 }
 
 /**
- * shown を並べ、allowed に無い値は押せなくする。今の値 current は、選べる値に無くても並べる
- * (本体から読めた今の状態を、選べる値が分からないことを理由に隠さない)。
+ * 運転状態を変えてもボタンの並びが変わらないよう、いずれかの書き込み先で選べる値 (candidates の和) を並べ、今の書き込み先で
+ * 選べない (allowed に無い) 値は押せなくする。今の値 current は、選べる値に無くても並べる (本体から読めた今の状態を、
+ * 選べる値に無いことを理由に隠さない)。
  */
 function optionsOf<T extends string>(
   toChoices: (values: readonly T[]) => Choice<T>[],
-  shown: readonly T[],
+  candidates: readonly (readonly T[] | null | undefined)[],
   allowed: readonly T[] | null,
   current: T | null,
 ): ControlView<T>["choices"] {
-  const values = new Set(current === null ? shown : [...shown, current]);
+  const values = new Set(candidates.flatMap((each) => each ?? []));
+  if (current !== null) {
+    values.add(current);
+  }
   return toChoices([...values]).map((choice) => ({
     ...choice,
     disabled: allowed !== null && !allowed.includes(choice.value),
   }));
 }
 
-/** 運転切替の側で選べるコース。 */
-function coursesOn(choices: SettingChoices, humidify: boolean): Course[] | null {
-  return humidify ? choices.humidify_courses : choices.purify_courses;
+/** 運転切替の側ごとの値から、今の側の値を選ぶ。 */
+function onSide<T>(bySide: { purify: T; humidify: T }, humidify: boolean): T {
+  return humidify ? bySide.humidify : bySide.purify;
 }
 
-/**
- * 運転切替を変えてもボタンの並びが変わらないよう、両方の側で選べるコースを並べ、今の側で選べないものは押せなくする。
- * もう一方の側でだけ選べるコースは、どちらの運転のときに選べるかを案内する。
- */
+/** 選べる値の有無から、変えられないときの案内を返す。変えられるときは null。 */
+function unavailableHintOf(allowed: readonly string[] | null): string | null {
+  if (allowed === null) {
+    return UNREADABLE;
+  }
+  return allowed.length === 0 ? NO_CHOICES : null;
+}
+
+/** もう一方の側でだけ選べるコースは、どちらの運転のときに選べるかを案内する。 */
 function courseViewOf({ humidify, course, choices }: AirStatus): ControlView<Course> {
-  const side = humidify === null ? null : coursesOn(choices, humidify);
-  const options = optionsOf(
-    courseChoices,
-    [...(choices.purify_courses ?? []), ...(choices.humidify_courses ?? [])],
-    side,
-    course,
-  );
+  const { courses } = choices;
+  const allowed = humidify === null ? null : onSide(courses, humidify);
+  const options = optionsOf(courseChoices, [courses.purify, courses.humidify], allowed, course);
   if (humidify === null) {
     return { choices: options, hint: SIDE_UNKNOWN, unavailable: true };
   }
-  if (side === null) {
+  if (allowed === null) {
     return { choices: options, hint: UNREADABLE, unavailable: true };
   }
-  const otherOnly = (coursesOn(choices, !humidify) ?? []).filter((each) => !side.includes(each));
+  const otherOnly = (onSide(courses, !humidify) ?? []).filter((each) => !allowed.includes(each));
   const otherHint =
     otherOnly.length === 0
       ? null
       : `${otherOnly.map(quotedCourseLabel).join("")}は、${humidify ? "空気清浄のみの運転" : "加湿運転"}のときだけ選べます。`;
-  if (side.length === 0) {
+  if (allowed.length === 0) {
     return { choices: options, hint: otherHint ?? NO_CHOICES, unavailable: true };
   }
   return { choices: options, hint: otherHint, unavailable: false };
@@ -87,17 +92,15 @@ function fanSpeedViewOf({
   fan_speed,
   choices,
 }: AirStatus): ControlView<FanSpeed> {
-  const { fan_speeds: allowed } = choices;
-  const options = optionsOf(fanSpeedChoices, allowed ?? [], allowed, fan_speed);
+  const { fan_speeds: speeds } = choices;
+  const allowed = humidify === null ? null : onSide(speeds, humidify);
+  const options = optionsOf(fanSpeedChoices, [speeds.purify, speeds.humidify], allowed, fan_speed);
   if (humidify === null) {
     return { choices: options, hint: SIDE_UNKNOWN, unavailable: true };
   }
-  if (allowed === null || allowed.length === 0) {
-    return {
-      choices: options,
-      hint: allowed === null ? UNREADABLE : NO_CHOICES,
-      unavailable: true,
-    };
+  const unavailableHint = unavailableHintOf(allowed);
+  if (unavailableHint !== null) {
+    return { choices: options, hint: unavailableHint, unavailable: true };
   }
   const hint =
     course === "manual" ? null : `風量は${quotedCourseLabel("manual")}コースのときに使われます。`;
@@ -105,15 +108,16 @@ function fanSpeedViewOf({
 }
 
 /**
- * 加湿していない間の湿度の案内。加湿運転に切り替えた後に変えられるかはコースの対応範囲によって決まり、ここでは
- * 分からないので、この画面が加湿運転のときだけ湿度を変えさせることと、湿度が自動のコースだけを述べる。
+ * 加湿していない間の湿度の案内。加湿運転に切り替えた後のコースはここでは分からないので、この画面が加湿運転のときだけ
+ * 湿度を変えさせることと、湿度設定を持たないコースだけを述べる。
  */
-function humidityOffHintOf({ auto_humidity_courses: autoCourses }: SettingChoices): string {
-  const autoNote =
-    autoCourses === null || autoCourses.length === 0
+function humidityOffHintOf({ courses, humidity_settings: byCourse }: SettingChoices): string {
+  const fixedCourses = (courses.humidify ?? []).filter((each) => !(each in byCourse));
+  const fixedNote =
+    fixedCourses.length === 0
       ? ""
-      : `${autoCourses.map(quotedCourseLabel).join("")}のコースでは、本体が自動で調整します。`;
-  return `湿度は加湿運転のときだけ変えられます。${autoNote}`;
+      : `${fixedCourses.map(quotedCourseLabel).join("")}のコースでは変えられません。`;
+  return `湿度は加湿運転のときだけ変えられます。${fixedNote}`;
 }
 
 /**
@@ -127,10 +131,12 @@ function humidityViewOf({
   humidity_setting,
   choices,
 }: AirStatus): ControlView<HumiditySetting> & { target: Course | null } {
-  const { humidity_settings: allowed, auto_humidity_courses: autoCourses } = choices;
+  const { humidity_settings: byCourse } = choices;
+  const target = humidify === true ? course : null;
+  const allowed = target === null ? null : (byCourse[target] ?? null);
   const options = optionsOf(
     humiditySettingChoices,
-    allowed ?? [],
+    Object.values(byCourse),
     allowed,
     humidify === true ? humidity_setting : null,
   );
@@ -146,16 +152,17 @@ function humidityViewOf({
   if (!humidify) {
     return unavailable(humidityOffHintOf(choices));
   }
-  if (course !== null && autoCourses?.includes(course) === true) {
-    return unavailable("このコースでは、湿度は自動で調整されます。");
-  }
-  if (course === null || allowed === null) {
+  if (target === null) {
     return unavailable(UNREADABLE);
   }
-  if (allowed.length === 0) {
-    return unavailable(NO_CHOICES);
+  if (!(target in byCourse)) {
+    return unavailable("このコースでは、湿度は変えられません。");
   }
-  return { choices: options, hint: null, unavailable: false, target: course };
+  const unavailableHint = unavailableHintOf(allowed);
+  if (unavailableHint !== null) {
+    return unavailable(unavailableHint);
+  }
+  return { choices: options, hint: null, unavailable: false, target };
 }
 
 /**
