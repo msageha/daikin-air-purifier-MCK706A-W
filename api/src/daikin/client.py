@@ -348,16 +348,9 @@ class DaikinClient:
         if course is None:
             raise DaikinError("Unit did not report the humidify-side course")
         if not _has_humidity_setting(status, course=course):
-            humidify_courses = _supported_values(
-                status, path=COURSE_PATHS[True], enum=Course
-            )
-            reason = (
-                "is automatic"
-                if humidify_courses is not None and course in humidify_courses
-                else "is not supported by this unit"
-            )
             raise DaikinUnsupportedError(
-                f"humidity setting for course {course} {reason}"
+                f"Unit has no humidity setting for course {course}"
+                " (humidity is automatic or the course is not supported)"
             )
         path = HUMIDITY_SETTING_PATHS[course]
         code = HUMIDITY_SETTING_CODES[setting]
