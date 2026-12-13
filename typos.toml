@@ -1,4 +1,12 @@
+# lock file は生成物で typo を直せず、Renovate の自動更新 PR を誤検知で止めうるので対象外にする
+[files]
+extend-exclude = ["mise.lock", "uv.lock", "pnpm-lock.yaml"]
+
 [default]
 locale = "en-us"
 # dsiot の JSON キー pn (property name) を on の typo と判定するため、"pn" と `pn` だけを除外する
 extend-ignore-re = ['"pn"', "`pn`"]
+
+# Renovate の option 名で、英綴りのまま書く必要がある
+[default.extend-identifiers]
+minimumReleaseAgeBehaviour = "minimumReleaseAgeBehaviour"

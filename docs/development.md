@@ -4,7 +4,7 @@
 
 ## コードの構成
 
-API サーバー (Python) は `api/` の下に、web UI は `web/` の下にあります。mise のタスクは、`api/` を扱うものに `:api`、`web/` を扱うものに `:web` を付けています (`lint:api`・`lint:web` など)。`api/src/` の下のモジュールは `from daikin import ...` のようにトップレベルの名前で import します (`src.` は付けません)。パッケージとしてはビルドしません。
+API サーバー (Python) は `api/` の下に、web UI は `web/` の下にあります。mise のタスクは、`api/` を扱うものに名前だけ、`web/` を扱うものに `-web` を付けています (`lint`・`lint-web` など)。`api/src/` の下のモジュールは `from daikin import ...` のようにトップレベルの名前で import します (`src.` は付けません)。パッケージとしてはビルドしません。
 
 ```
 api/
@@ -49,7 +49,7 @@ flowchart TB
     api --> daikin
 ```
 
-`api` から `daikin` への向きと各パッケージの中の層の向き (上の層は間の層を飛ばして下の層を import してもよい)、`daikin` が `main`・`settings` を import しないこと、fastapi を直接 import できるのは `api`、requests は `daikin.client` だけであることは、`mise run lint:api` が `api/pyproject.toml` の `[tool.importlinter]` に従って検査します。`main.py` と `settings.py` 自身の import は検査されません。`api`・`daikin` の直下にモジュールを足したら、`[tool.importlinter]` の `exhaustive = true` の契約の `layers` にも足します (足さないと検査が失敗する)。
+`api` から `daikin` への向きと各パッケージの中の層の向き (上の層は間の層を飛ばして下の層を import してもよい)、`daikin` が `main`・`settings` を、`api` が `main` を import しないこと、fastapi を直接 import できるのは `api`、requests は `daikin.client` だけで、`api`・`daikin` が pydantic_settings を import しないことは、`mise run lint` が `api/pyproject.toml` の `[tool.importlinter]` に従って検査します。`main.py` と `settings.py` 自身の import は検査されません。`api`・`daikin` の直下にモジュールを足したら、`[tool.importlinter]` の `exhaustive = true` の契約の `layers` にも足します (足さないと検査が失敗する)。
 
 ### web UI
 
@@ -57,44 +57,65 @@ web UI は静的ファイルにビルドし、API と同じサーバーが `/sta
 
 | ビルドする場所 | 方法                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------ |
-| 手元           | `mise run build:web` (`mise run dev:api` で配信する前に実行する)                     |
+| 手元           | `mise run build-web` (`mise run dev` で配信する前に実行する)                         |
 | Docker         | `Dockerfile` の `web` stage でビルドし、image の `/app/src/api/static/` に COPY する |
 
-画面を変えながら確かめるときは、`mise run dev:api` と `mise run dev:web` を並べて起動し、http://127.0.0.1:4321/static/ を開きます。`dev:web` はソースの変更を即座に反映し、`/api` への要求を `dev:api` のサーバーへ送ります。
+画面を変えながら確かめるときは、`mise run dev` と `mise run dev-web` を並べて起動し、http://127.0.0.1:4321/static/ を開きます。`dev-web` はソースの変更を即座に反映し、`/api` への要求を `dev` のサーバーへ送ります。
 
-web が使う API の型 (`web/src/api/schema.d.ts`) は、`mise run openapi-types` が API の OpenAPI から生成します。`mise run lint:web` が先に生成し直すので、API の応答や要求の形を変えると、合わなくなった web のコードを型検査が検出します。
+web が使う API の型 (`web/src/api/schema.d.ts`) は、`mise run openapi-types` が API の OpenAPI から生成します。`mise run lint-web` が先に生成し直すので、API の応答や要求の形を変えると、合わなくなった web のコードを型検査が検出します。
+
+### Docker イメージ
+
+| 項目           | 内容                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| ランナー       | `gcr.io/distroless/cc-debian13:nonroot` (shell とパッケージマネージャが無い)                                                                |
+| Python         | distroless に Python 3.14 のイメージが無いので、ビルダで uv が配布する Python を入れ、使わないファイル (tcl/tk・pip・ヘッダ等) を除いて写す |
+| 中身           | その Python と依存を入れた `.venv`、`api/src` のソース、build した web UI                                                                   |
+| 実行ユーザー   | UID 65532 (非 root)                                                                                                                         |
+| ベースイメージ | tag と digest で固定する (Renovate が更新する)                                                                                              |
+
+root filesystem を read-only にし、capability をすべて外しても動きます。`mise run run-image` はその設定で起動します。
+
+| `docker run`                       | docker compose                           |
+| ---------------------------------- | ---------------------------------------- |
+| `--read-only`                      | `read_only: true`                        |
+| `--cap-drop ALL`                   | `cap_drop: [ALL]`                        |
+| `--security-opt no-new-privileges` | `security_opt: [no-new-privileges:true]` |
+
+shell が無いので、`docker exec <container> sh` で入れず、shell を前提にしたコマンド (compose の healthcheck の `CMD-SHELL`、`command` の中のパイプや変数展開等) も動きません。
+中を調べるときは `docker run --rm --entrypoint python daikin-mck706a-api:latest -c '<code>'` で起動します。
 
 ## ツール
 
 ツールの版は `mise.toml` と `mise.lock` で、Python の依存 (ruff・ty・import-linter を含む) の版は `api/uv.lock` で、web の依存の版は `web/pnpm-lock.yaml` で固定しています。CI も同じ版を使います。
 
-| ツール                                                         | 用途                                                        |
-| -------------------------------------------------------------- | ----------------------------------------------------------- |
-| uv                                                             | Python 本体 (`api/.python-version`) と依存の管理            |
-| ruff / ty / import-linter                                      | lint と整形 / 型検査 / 層の依存の検査 (`mise run lint:api`) |
-| pytest (xdist・Hypothesis)                                     | テスト (`mise run test:api`)                                |
-| Node.js / pnpm                                                 | web UI のビルドと依存の管理                                 |
-| astro check / [Biome](https://biomejs.dev/)                    | web UI の型検査 / lint と整形 (`mise run lint:web`)         |
-| [prek](https://github.com/j178/prek)                           | git hooks の実行 (`.pre-commit-config.yaml`)                |
-| [dprint](https://dprint.dev/)                                  | json / yaml / markdown / toml / Dockerfile の整形           |
-| [actionlint](https://github.com/rhysd/actionlint) + shellcheck | workflow の検査                                             |
-| [zizmor](https://docs.zizmor.sh/)                              | workflow と `.pre-commit-config.yaml` のセキュリティ監査    |
-| [hadolint](https://github.com/hadolint/hadolint)               | Dockerfile の検査                                           |
-| [typos](https://github.com/crate-ci/typos)                     | 英単語の typo 検査 (綴りは米国英語)                         |
-| [gitleaks](https://github.com/gitleaks/gitleaks)               | secret の検出                                               |
-| [commitlint](https://commitlint.js.org/)                       | commit message の Conventional Commits の検査               |
+| ツール                                                         | 用途                                                     |
+| -------------------------------------------------------------- | -------------------------------------------------------- |
+| uv                                                             | Python 本体 (`api/.python-version`) と依存の管理         |
+| ruff / ty / import-linter                                      | lint と整形 / 型検査 / 層の依存の検査 (`mise run lint`)  |
+| pytest (xdist・Hypothesis)                                     | テスト (`mise run test`)                                 |
+| Node.js / pnpm                                                 | web UI のビルドと依存の管理                              |
+| astro check / [Biome](https://biomejs.dev/)                    | web UI の型検査 / lint と整形 (`mise run lint-web`)      |
+| [prek](https://github.com/j178/prek)                           | git hooks の実行 (`.pre-commit-config.yaml`)             |
+| [dprint](https://dprint.dev/)                                  | json / yaml / markdown / toml / Dockerfile の整形        |
+| [jactionlint](https://github.com/jdx/jactionlint) + shellcheck | workflow の検査                                          |
+| [zizmor](https://docs.zizmor.sh/)                              | workflow と `.pre-commit-config.yaml` のセキュリティ監査 |
+| [hadolint](https://github.com/hadolint/hadolint)               | Dockerfile の検査                                        |
+| [typos](https://github.com/crate-ci/typos)                     | 英単語の typo 検査 (綴りは米国英語)                      |
+| [gitleaks](https://github.com/gitleaks/gitleaks)               | secret の検出                                            |
+| [commitlint](https://commitlint.js.org/)                       | commit message の Conventional Commits の検査            |
 
 ### 検査の除外
 
 lint の指摘は原因を直します。直せない誤検知だけを、理由を添えて次の場所で除外します。
 
-| ツール    | 除外の書き方                                                                      |
-| --------- | --------------------------------------------------------------------------------- |
-| ruff / ty | 規則名付きの `# noqa: <code>`・`# ty: ignore[<rule>]`                             |
-| Biome     | `web/biome.jsonc` で規則を外す (理由をコメントに書く)                             |
-| hadolint  | `.hadolint.yaml` の `ignored` (Dockerfile 内の `# hadolint ignore=` は拒否される) |
-| typos     | `typos.toml`                                                                      |
-| zizmor    | 除外できない。指摘されたファイルを直す                                            |
+| ツール              | 除外の書き方                                                                      |
+| ------------------- | --------------------------------------------------------------------------------- |
+| ruff / ty           | 規則名付きの `# noqa: <code>`・`# ty: ignore[<rule>]`                             |
+| Biome               | `web/biome.jsonc` で規則を外す (理由をコメントに書く)                             |
+| hadolint            | `.hadolint.yaml` の `ignored` (Dockerfile 内の `# hadolint ignore=` は拒否される) |
+| typos               | `typos.toml`                                                                      |
+| jactionlint・zizmor | 除外できない。指摘されたファイルを直す                                            |
 
 Dockerfile に `LABEL` を足すときは、`.hadolint.yaml` の `label-schema` にも足します (schema に無い label は拒否される)。
 
@@ -102,19 +123,19 @@ Dockerfile に `LABEL` を足すときは、`.hadolint.yaml` の `label-schema` 
 
 `mise install` が `prek install` で hook を登録します。`.pre-commit-config.yaml` を変えたら `mise exec -- prek install` で登録し直します。
 
-| タイミング              | 実行するもの                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| commit                  | commit するファイルの整形 (ruff・Biome・dprint)、README のタスク一覧の同期、`mise run lint:api`・`mise run lint:web`、gitleaks など |
-| commit message          | commitlint (Conventional Commits の検査)                                                                                            |
-| push                    | ファイルを書き換えない検査 (`mise run lint:api`・`mise run lint:web`・actionlint・typos など) と `mise run test:api`                |
-| main への commit・merge | `no-commit-to-branch` が止める                                                                                                      |
+| タイミング              | 実行するもの                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| commit                  | commit するファイルの整形 (ruff・Biome・dprint)、README のタスク一覧の同期、`mise run lint`・`mise run lint-web`、gitleaks など |
+| commit message          | commitlint (Conventional Commits の検査)                                                                                        |
+| push                    | ファイルを書き換えない検査 (`mise run lint`・`mise run lint-web`・jactionlint・typos など) と `mise run test`                   |
+| main への commit・merge | `no-commit-to-branch` が止める                                                                                                  |
 
 commit 時の hook がファイルを書き換えると commit は失敗します。差分を確かめて stage し直し、commit し直します。push 時の hook は push する commit ではなく作業ツリーを検査するので、最終的な判定は PR の CI が行います。
 
 zizmor の online audit (impostor-commit など) は GitHub の token があるときだけ走ります。ローカルで CI と同じ範囲を監査するには次を実行します。
 
 ```sh
-ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise exec -- zizmor --persona auditor --strict-collection --no-ignores --no-config .
+ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise run zizmor
 ```
 
 ### その他の決まり
@@ -128,33 +149,33 @@ ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise exec -- zizmor --persona auditor --str
 
 Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock`、`Dockerfile` の node の image と pnpm の配布物、hook の `rev` と commitlint の依存、workflow の `uses:` の commit SHA、`dprint.json` の plugin を更新します。
 
-更新 PR は月曜の朝 (Asia/Tokyo) に作られます。
+更新 PR は月曜の朝 (Asia/Tokyo) に作られ、開いたままの更新 PR への追加の更新もこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られます)。
 
-| 更新の種類                                                           | PR                                                     | merge                                            |
-| -------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
-| minor / patch / pin / digest                                         | 1 つの PR にまとめる                                   | minor / patch は公開から 7 日後、CI が通れば自動 |
-| major                                                                | 個別の PR                                              | 人がレビューして merge                           |
-| `mise.toml` と `Dockerfile` の node・pnpm                            | 他の依存と分けた 1 つの PR (major とそれ以外は別の PR) | 上の種類に従う                                   |
-| `api/uv.lock`・`web/pnpm-lock.yaml` の再解決 (lock file maintenance) | 別の PR                                                | CI が通れば自動                                  |
+| 更新の種類                                                                 | PR                                                                 | merge                                                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| minor / patch / pin / digest (Docker のベースイメージと node・pnpm を含む) | 1 つの PR にまとめる                                               | 公開から 7 日後 (公開日時の無い Docker のベースイメージはすぐ)、CI が通れば自動 |
+| major                                                                      | 個別の PR (node・pnpm は `mise.toml` と `Dockerfile` を 1 つの PR) | 人がレビューして merge                                                          |
+| `api/uv.lock`・`web/pnpm-lock.yaml` の再解決 (lock file maintenance)       | 別の PR                                                            | CI が通れば自動                                                                 |
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
-| 変えるもの                               | 一緒に変えるもの                                                                                                                                                                              |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mise.toml` の `[tools]`                 | `mise lock` で更新した `mise.lock` (古いと CI の `mise install --locked` が失敗する)                                                                                                          |
-| 実行する Python の版 (Renovate の対象外) | `api/.python-version` と `Dockerfile` の `ARG PYTHON_VERSION` を同じ値にする                                                                                                                  |
-| 対応する Python の下限                   | `api/pyproject.toml` の `requires-python`                                                                                                                                                     |
-| `mise.toml` の `node`・`pnpm`            | `Dockerfile` の node の image の tag と、pnpm の `ADD` の URL と sha256 (`mise.lock` の linux-x64・linux-arm64 の値)。食い違いは `docker-pins` hook (`mise run check-docker-pins`) が検出する |
+| 変えるもの                                   | 一緒に変えるもの                                                                                                                                          |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いと CI の `mise install --locked` が失敗する)                                                                      |
+| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                                                                                            |
+| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                                                                                                 |
+| `mise.toml` の `node`・`pnpm`                | `Dockerfile` の node の image の tag と、pnpm の `ADD` の URL と sha256 (`mise.lock` の linux-x64・linux-arm64 の値)。Renovate は両方を同じ PR で更新する |
 
 ## CI
 
 `.github/workflows/ci.yaml` は PR ごとに次の job を並列に実行します。main への push では実行しません (main は PR でしか変更できないため)。
 
-| Job        | 内容                                                                                         |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| `prek`     | `mise run pre-commit` (pre-commit の hook を全ファイルに実行) と、online audit を含む zizmor |
-| `gitleaks` | commit の履歴全体の secret の検出                                                            |
-| `verify`   | `mise run test:api`・`mise run build:web`・`mise run build-image`                            |
+| Job                              | 内容                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `prek`                           | `mise run pre-commit` (pre-commit の hook を全ファイルに実行) と、online audit を含む zizmor                              |
+| `gitleaks`                       | commit の履歴全体の secret の検出                                                                                         |
+| `verify`                         | `mise run test`                                                                                                           |
+| `image (amd64)`・`image (arm64)` | `mise run check-image` (image を build し、read-only・capability なしで起動して `/api/health` と web UI の応答を確かめる) |
 
 ## GitHub リポジトリ設定
 
@@ -203,7 +224,9 @@ gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
       "required_status_checks": [
         {"context": "prek", "integration_id": 15368},
         {"context": "gitleaks", "integration_id": 15368},
-        {"context": "verify", "integration_id": 15368}
+        {"context": "verify", "integration_id": 15368},
+        {"context": "image (amd64)", "integration_id": 15368},
+        {"context": "image (arm64)", "integration_id": 15368}
       ]
     }}
   ]
@@ -221,7 +244,3 @@ gh api -X PATCH "repos/$REPO" --input - <<'JSON'
 }
 JSON
 ```
-
-## template との同期
-
-workflow・hook・Renovate・dprint などの共通ファイルは [dope-corp/template](https://github.com/dope-corp/template) から取り込んでいます。`mise run template-diff` で template の main との差分を表示します。差分にはこのリポジトリ固有の変更 (Python 向けの hook、`verify` job など) も混ざるので、取り込むものは手で選びます。

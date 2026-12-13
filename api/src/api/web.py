@@ -1,4 +1,4 @@
-"""web UI (`web/`) のビルド結果の配信。`mise run build:web` と Docker のビルドが static/ に置く。"""
+"""web UI (`web/`) のビルド結果の配信。`mise run build-web` と Docker のビルドが static/ に置く。"""
 
 import os
 from pathlib import Path

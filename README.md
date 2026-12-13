@@ -41,10 +41,10 @@ mise install   # ツールと Python・web UI の依存を入れ、git hooks を
 DAIKIN_HOST = "http://192.168.1.100"
 ```
 
-| 起動方法                          | コマンド                                           | アクセスできる範囲                            |
-| --------------------------------- | -------------------------------------------------- | --------------------------------------------- |
-| ソースから (ソースの変更で再起動) | `mise run build:web` の後に `mise run dev:api`     | 起動したマシンだけ (`127.0.0.1`)              |
-| Docker (Docker が必要)            | `mise run build-image` の後に `mise run run-image` | LAN 内のほかの機器からも (ホストの port 8000) |
+| 起動方法                          | コマンド                                     | アクセスできる範囲                            |
+| --------------------------------- | -------------------------------------------- | --------------------------------------------- |
+| ソースから (ソースの変更で再起動) | `mise run build-web` の後に `mise run dev`   | 起動したマシンだけ (`127.0.0.1`)              |
+| Docker (Docker が必要)            | `mise run run-image` (image の build も行う) | LAN 内のほかの機器からも (ホストの port 8000) |
 
 起動したら http://127.0.0.1:8000/ で web UI を開けます。状態は 10 秒ごとに読み直します。http://127.0.0.1:8000/docs (Swagger UI) では全 endpoint を試せます。
 
@@ -217,31 +217,7 @@ sequenceDiagram
 
 作業は main から切ったブランチで行い、PR で merge します。commit message は [Conventional Commits](https://www.conventionalcommits.org/) で書きます。ツール構成・CI・依存の更新・GitHub の設定は [docs/development.md](docs/development.md) にあります。
 
-検査やテストは `mise run <task>` で実行します。
-
-<!-- 次の表は mise.toml のタスクの description から mise run docs が生成する (commit 時の hook も実行する)。手で編集しない -->
-<!-- dprint-ignore-start -->
-<!-- mise-tasks -->
-| Task | 内容 |
-| --- | --- |
-| `build-image` | Docker イメージ daikin-mck706a-api:latest を build する |
-| `build:web` | web UI をビルドし、API が /static/ で配信する api/src/api/static に置く |
-| `check-docker-pins` | Dockerfile の node の image と pnpm の配布物が、mise.lock の node・pnpm と同じ版か検査する |
-| `clean` | キャッシュと coverage の生成物を削除する |
-| `dev:api` | API の開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する |
-| `dev:web` | web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev:api のサーバーへ送る |
-| `docs` | README.md のタスク一覧を、mise.toml のタスクの説明から作り直す |
-| `format:api` | API の Python のファイルを整形し、import を並べ替える |
-| `format:web` | web UI のファイルを整形し、import と CSS のプロパティを並べ替える |
-| `lint:api` | API の Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する |
-| `lint:web` | web UI の型 (astro check)、lint と整形 (biome) を検査する |
-| `openapi-types` | API の OpenAPI schema を web/openapi.json に書き出し、web の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint:web が先に実行する |
-| `pre-commit` | commit 時の hook を、no-commit-to-branch を除いて git が追跡する全ファイルに実行する (CI の prek job の Run prek step と同じ検査)。整形する hook はファイルを書き換える |
-| `run-image` | Docker イメージを port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す |
-| `template-diff` | dope-corp/template から取り込んだ共通ファイルと、template の main との差分を表示する |
-| `test:api` | API のテストを並列に実行し、coverage を表示する。実機には接続しない |
-<!-- /mise-tasks -->
-<!-- dprint-ignore-end -->
+検査やテストは `mise run <task>` で実行します。タスクの一覧は末尾の「[タスク](#タスク)」にあります。
 
 ## 免責 / Disclaimer
 
@@ -265,3 +241,114 @@ sequenceDiagram
 ## License
 
 [MIT](LICENSE)
+
+## タスク
+
+`mise run <task>` で実行します。
+
+<!-- 次のタスク一覧は mise.toml のタスクの定義から mise run docs が生成する (commit 時の hook も実行する)。手で編集しない -->
+<!-- dprint-ignore-start -->
+<!-- mise-tasks -->
+## `build-image`
+
+- **Usage:** `build-image`
+
+Docker イメージ daikin-mck706a-api:latest を build する
+
+## `build-web`
+
+- **Usage:** `build-web`
+
+web UI をビルドし、API が /static/ で配信する api/src/api/static に置く
+
+## `check-image`
+
+- Depends: build-image
+
+- **Usage:** `check-image`
+
+Docker イメージを build し、read-only・capability なしで起動して /api/health と web UI が応答するかを確かめる (CI の image job と同じ)。本体には接続しない
+
+## `clean`
+
+- **Usage:** `clean`
+
+キャッシュと coverage の生成物を削除する
+
+## `dev`
+
+- **Usage:** `dev`
+
+API の開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する
+
+## `dev-web`
+
+- **Usage:** `dev-web`
+
+web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev のサーバーへ送る
+
+## `docs`
+
+- **Usage:** `docs`
+
+README.md のタスク一覧を、mise.toml のタスクの定義から生成し直す。mise.toml か README.md を commit するときは hook が自動で実行する
+
+## `format`
+
+- **Usage:** `format`
+
+API の Python のファイルを整形し、import を並べ替える
+
+## `format-web`
+
+- **Usage:** `format-web`
+
+web UI のファイルを整形し、import と CSS のプロパティを並べ替える
+
+## `lint`
+
+- **Usage:** `lint`
+
+API の Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する
+
+## `lint-web`
+
+- Depends: openapi-types
+
+- **Usage:** `lint-web`
+
+web UI の型 (astro check)、lint と整形 (biome) を検査する
+
+## `openapi-types`
+
+- **Usage:** `openapi-types`
+
+API の OpenAPI から、web UI の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint-web が先に実行する
+
+## `pre-commit`
+
+- **Usage:** `pre-commit`
+
+commit 時の hook を、no-commit-to-branch を除いて git が追跡する全ファイルに実行する (CI の prek job の Run prek step と同じ検査)。整形する hook はファイルを書き換える
+
+## `run-image`
+
+- Depends: build-image
+
+- **Usage:** `run-image`
+
+Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す
+
+## `test`
+
+- **Usage:** `test`
+
+API のテストを並列に実行し、coverage を表示する。実機には接続しない
+
+## `zizmor`
+
+- **Usage:** `zizmor`
+
+GitHub Actions の workflow と .pre-commit-config.yaml を zizmor で監査する。online audit には ZIZMOR_GITHUB_TOKEN が要る
+<!-- /mise-tasks -->
+<!-- dprint-ignore-end -->

@@ -133,7 +133,7 @@ ban-relative-imports = "all"
 # src 直下の main.py と settings.py は package ではないので root にできない。
 # daikin から 2 つへの依存は、root の外のモジュールとして forbidden 契約で検査する。
 root_packages = ["api", "daikin"]
-# 外部パッケージ (fastapi・requests) の直接の import も、protected 契約で検査する。
+# 外部パッケージ (fastapi・requests・pydantic_settings) の直接の import も、protected・forbidden 契約で検査する。
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -143,6 +143,12 @@ layers = [
   "api",
   "daikin",
 ]
+
+[[tool.importlinter.contracts]]
+name = "api は FastAPI 層の組み立て (main) に依存しない"
+type = "forbidden"
+source_modules = ["api"]
+forbidden_modules = ["main"]
 
 [[tool.importlinter.contracts]]
 name = "daikin は FastAPI 層の組み立て (main) と環境変数の設定 (settings) に依存しない"
@@ -182,6 +188,12 @@ name = "HTTP client を直接 import するのは daikin.client だけ"
 type = "protected"
 protected_modules = ["requests"]
 allowed_importers = ["daikin.client"]
+
+[[tool.importlinter.contracts]]
+name = "環境変数の読み込みは root の外の settings だけが行う"
+type = "forbidden"
+source_modules = ["api", "daikin"]
+forbidden_modules = ["pydantic_settings"]
 
 [tool.ty.environment]
 root = ["./src", "."]

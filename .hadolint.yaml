@@ -12,3 +12,5 @@ label-schema:
 trustedRegistries:
   - docker.io
   - ghcr.io
+  # distroless のベースイメージ
+  - gcr.io
