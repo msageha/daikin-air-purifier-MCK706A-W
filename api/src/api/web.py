@@ -14,7 +14,7 @@ _HASHED_DIR = "_astro"
 
 class WebFiles(StaticFiles):
     """
-    static/ の下のファイルを、キャッシュの有効期間と、埋め込みを禁じるヘッダを付けて返す。
+    static/ の下のファイルを、キャッシュの有効期間を付けて返す。
 
     名前に内容の hash を含むファイルは中身が変わらないので、検証させずに 1 年使わせる。
     HTML などの hash を含まないファイルは、使うたびに検証させる。Cache-Control が無いと、
@@ -40,7 +40,4 @@ class WebFiles(StaticFiles):
         response.headers["Cache-Control"] = (
             "max-age=31536000, immutable" if hashed else "no-cache"
         )
-        # 画面から本体を操作できるので、別のサイトのページに埋め込ませない (clickjacking の防止)。
-        # ページの <meta> の CSP では frame-ancestors を指定できないので、ヘッダで付ける。
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         return response

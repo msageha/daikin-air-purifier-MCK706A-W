@@ -311,11 +311,19 @@ class Api:
             time.sleep(0.01)
 
     def request(
-        self, method: str, *, path: str, json: object = None
+        self,
+        method: str,
+        *,
+        path: str,
+        json: object = None,
+        headers: Mapping[str, str] | None = None,
     ) -> requests.Response:
         """json を JSON の本文にして送る。None なら本文を付けない。"""
         body = None if json is None else _to_json(json)
-        return self._send(method, path=path, body=body)
+        content_type = {} if body is None else {"Content-Type": "application/json"}
+        return self._send(
+            method, path=path, body=body, headers={**content_type, **(headers or {})}
+        )
 
     def get(self, path: str) -> requests.Response:
         return self.request("GET", path=path)
@@ -323,15 +331,28 @@ class Api:
     def post(self, path: str, *, json: object = None) -> requests.Response:
         return self.request("POST", path=path, json=json)
 
-    def post_bytes(self, path: str, *, body: bytes) -> requests.Response:
-        """本文をそのまま JSON として送る (JSON でない本文や、JSON の値でない NaN を含む本文)。"""
-        return self._send("POST", path=path, body=body)
+    def post_bytes(
+        self, path: str, *, body: bytes, content_type: str | None = "application/json"
+    ) -> requests.Response:
+        """
+        本文をそのまま送る (JSON でない本文や、JSON の値でない NaN を含む本文)。
 
-    def _send(self, method: str, *, path: str, body: bytes | None) -> requests.Response:
+        content_type が None なら Content-Type を付けない。
+        """
+        headers = {} if content_type is None else {"Content-Type": content_type}
+        return self._send("POST", path=path, body=body, headers=headers)
+
+    def _send(
+        self,
+        method: str,
+        *,
+        path: str,
+        body: bytes | None,
+        headers: Mapping[str, str],
+    ) -> requests.Response:
         # 並行に呼ばれるので Session を共有しない。実行環境の HTTP_PROXY などを使わず、loopback へ直接つなぐ。
         with requests.Session() as session:
             session.trust_env = False
-            headers = {} if body is None else {"Content-Type": "application/json"}
             return session.request(
                 method,
                 f"{self.base_url}{path}",
