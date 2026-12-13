@@ -319,13 +319,10 @@ class Api:
         headers: Mapping[str, str] | None = None,
     ) -> requests.Response:
         """json を JSON の本文にして送る。None なら本文を付けない。"""
-        if json is None:
-            return self._send(method, path=path, body=None, headers=headers or {})
+        body = None if json is None else _to_json(json)
+        content_type = {} if body is None else {"Content-Type": "application/json"}
         return self._send(
-            method,
-            path=path,
-            body=_to_json(json),
-            headers={"Content-Type": "application/json", **(headers or {})},
+            method, path=path, body=body, headers={**content_type, **(headers or {})}
         )
 
     def get(self, path: str) -> requests.Response:

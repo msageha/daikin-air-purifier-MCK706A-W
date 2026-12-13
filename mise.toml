@@ -189,9 +189,10 @@ if [ "$redirect" != "307 $base/static/" ]; then
   exit 1
 fi
 for page in /static/; do
-  if ! status=$(curl -sS -o "$body" -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$page") \\
-    || [ "$status" != 200 ]; then
-    echo "GET $page failed (status: $status)" >&2
+  # ページから本体を操作できるので、別のサイトのページへの埋め込みを禁じるヘッダも見る
+  if ! response=$(curl -sS -o "$body" -w '%{http_code} %header{content-security-policy}' --noproxy 127.0.0.1 --max-time 5 "$base$page") \\
+    || [ "$response" != "200 frame-ancestors 'none'" ]; then
+    echo "GET $page failed (status and Content-Security-Policy: $response)" >&2
     exit 1
   fi
   assets=$(grep -oE '/static/_astro/[^"]+[.](js|css)' "$body" | sort -u)
