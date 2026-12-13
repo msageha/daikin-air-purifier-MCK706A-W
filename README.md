@@ -77,7 +77,29 @@ curl http://127.0.0.1:8000/api/status
   "filter_drying": false,
   "deodorizing_filter_off_sign": false,
   "streamer_maintenance_sign": false,
-  "error_code": "00-00"
+  "error_code": "00-00",
+  "choices": {
+    "purify_courses": [
+      "smart",
+      "manual",
+      "auto_fan",
+      "econo",
+      "pollen",
+      "circulator"
+    ],
+    "humidify_courses": [
+      "smart",
+      "manual",
+      "auto_fan",
+      "econo",
+      "pollen",
+      "moist",
+      "circulator"
+    ],
+    "auto_humidity_courses": ["smart", "moist"],
+    "fan_speeds": ["quiet", "low", "standard", "turbo"],
+    "humidity_settings": []
+  }
 }
 ```
 
@@ -93,6 +115,7 @@ curl http://127.0.0.1:8000/api/status
 | `*_sign`                               | お手入れのサイン (タンクが空・脱臭フィルター外れ・ストリーマのお手入れ)                            |
 | `filter_drying`                        | 加湿フィルターの乾燥運転中か                                                                       |
 | `error_code`                           | エラーコード。`00-00` が正常                                                                       |
+| `choices`                              | 本体が今の状態で受け付けるコース・風量・湿度設定 ([指定できる値](#指定できる値))                   |
 
 本体が値を返さなかったフィールドは `null` になります。
 
@@ -123,7 +146,7 @@ curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json
 
 ### 指定できる値
 
-MCK706A で使える値です。
+MCK706A で使える値です。選べる値は本体が持ち、`/api/status` の `choices` が今の状態で選べる値を返します。
 
 | 項目               | 値                                                                | 条件                                                          |
 | ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -132,6 +155,16 @@ MCK706A で使える値です。
 | `humidity_setting` | `low` `standard` `high`                                           | コースが `smart` / `moist` のときは本体が自動で決め、変更不可 |
 
 ほかの機種向けの値や、今の運転状態では選べない値を指定すると、本体に書き込まずに 409 を返します。
+
+| `choices` のフィールド  | 内容                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `purify_courses`        | 空気清浄のみの運転の側で選べるコース                                                     |
+| `humidify_courses`      | 加湿運転の側で選べるコース                                                               |
+| `auto_humidity_courses` | `humidify_courses` のうち、湿度を本体が自動で決め、湿度設定を変えられないコース          |
+| `fan_speeds`            | 今の運転の側で選べる風量                                                                 |
+| `humidity_settings`     | 加湿運転のコースで選べる湿度設定。そのコースが湿度設定を持たない (湿度が自動の) ときは空 |
+
+どのフィールドも、本体が対応範囲を返さなかったか読めないときと、対象の運転の側やコースが分からないときは `null` です。空のリストは、選べる値が無いことが分かっている状態です。
 
 本体は「空気清浄のみ」と「加湿」の運転ごとにコースと風量を持ち、片方を変えると数秒後にもう片方へ同じ値が入ります。湿度設定はコースごとに持ちます。コース・風量・湿度設定の書き込み先は、次の項目で指定できます。
 

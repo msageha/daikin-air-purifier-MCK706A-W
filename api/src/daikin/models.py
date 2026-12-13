@@ -1,7 +1,7 @@
 """
 DaikinClient が扱う pydantic モデル。
 
-DeviceInfo・AirStatus・DecodedLeaf は DaikinClient が返す復号済みの値で、FastAPI の応答にそのまま使える。
+DeviceInfo・AirStatus (SettingChoices を含む)・DecodedLeaf は DaikinClient が返す復号済みの値で、FastAPI の応答にそのまま使える。
 MultireqResponse は本体の /dsiot/multireq の応答の形で、DaikinClient が応答の検証に使う。
 
 コース・風量・湿度設定のラベルは公式 DAIKIN Smart App (GPFCjConvertValue /
@@ -102,6 +102,32 @@ class DeviceInfo(_ResponseModel):
     )
 
 
+class SettingChoices(_ResponseModel):
+    """
+    本体が今の状態で受け付ける設定値 (各プロパティの md.mx)。値は定義順。
+
+    本体が対応範囲を返さなかった (または読めない) 項目と、対象の運転切替の側やコースが分からない項目は None。
+    """
+
+    purify_courses: list[Course] | None = Field(
+        default=None, description="空気清浄のみの側で選べるコース"
+    )
+    humidify_courses: list[Course] | None = Field(
+        default=None, description="加湿 + 空気清浄の側で選べるコース"
+    )
+    auto_humidity_courses: list[Course] | None = Field(
+        default=None,
+        description="humidify_courses のうち、湿度設定を持たず、本体が湿度を自動で決めるコース",
+    )
+    fan_speeds: list[FanSpeed] | None = Field(
+        default=None, description="現在の運転切替の側で選べる手動風量"
+    )
+    humidity_settings: list[HumiditySetting] | None = Field(
+        default=None,
+        description="加湿 + 空気清浄の側のコースで選べる湿度設定。そのコースが湿度設定のプロパティを持たない (湿度が自動の) ときは空、プロパティはあるが対応範囲が分からないときは None",
+    )
+
+
 class AirStatus(_ResponseModel):
     """adr_0100.dgc_status から復号した運転状態とセンサー値。"""
 
@@ -123,7 +149,7 @@ class AirStatus(_ResponseModel):
     )
     humidity_setting: HumiditySetting | None = Field(
         default=None,
-        description="加湿側 (humidify が true のときに使われる) コースに対する湿度設定。そのコースが smart / moist のときは自動なので None",
+        description="加湿側 (humidify が true のときに使われる) コースに対する湿度設定。そのコースの湿度が自動 (choices.auto_humidity_courses) のときは None",
         examples=[HumiditySetting.LOW],
     )
     temperature_c: float | None = Field(
@@ -169,6 +195,9 @@ class AirStatus(_ResponseModel):
         default=None,
         description="本体のエラーコード。'00-00' は正常",
         examples=["00-00"],
+    )
+    choices: SettingChoices = Field(
+        description="コース・風量・湿度設定で、本体が今の状態で受け付ける値",
     )
 
 

@@ -46,6 +46,8 @@ POST http://<host>/dsiot/multireq
 
 本体は `md.mx` の範囲外の値も拒否せずに保存します。このサーバーの `/api/humidify`・`/api/course`・`/api/fan-speed`・`/api/humidity-setting` は `md.mx` で範囲を確かめてから書き込みますが、`/api/power` (値は `00` / `01` だけ) と `/api/write` は確かめません。
 
+`/api/status` の `choices` は、コース・風量・湿度設定のプロパティの `md.mx` から作ります。湿度設定のプロパティが無いコースは、湿度を本体が自動で決めるコース (`auto_humidity_courses`) として返します (MCK706A では smart と moist)。
+
 `/api/write` の本文は次のとおりです。例は電源を切ります。
 
 | フィールド    | 値                                                |

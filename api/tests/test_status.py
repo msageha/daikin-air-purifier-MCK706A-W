@@ -120,6 +120,17 @@ def _expected(state: dict[str, Any]) -> dict[str, Any]:
         "error_code": state["error_code"],
         **state["flags"],
         **state["values"],
+        # このリーフは md.mx を持たないので、選べる値は分からない。湿度設定のプロパティが無いことだけは分かる。
+        "choices": {
+            "purify_courses": None,
+            "humidify_courses": None,
+            "auto_humidity_courses": None,
+            "fan_speeds": None,
+            "humidity_settings": None
+            if humidify_course is None
+            or state["humidity_settings"].get(humidify_course) is not None
+            else [],
+        },
     }
 
 
@@ -176,6 +187,28 @@ def test_status_of_readme_example(stack: Stack) -> None:
             "deodorizing_filter_off_sign": False,
             "streamer_maintenance_sign": False,
             "error_code": "00-00",
+            "choices": {
+                "purify_courses": [
+                    "smart",
+                    "manual",
+                    "auto_fan",
+                    "econo",
+                    "pollen",
+                    "circulator",
+                ],
+                "humidify_courses": [
+                    "smart",
+                    "manual",
+                    "auto_fan",
+                    "econo",
+                    "pollen",
+                    "moist",
+                    "circulator",
+                ],
+                "auto_humidity_courses": ["smart", "moist"],
+                "fan_speeds": ["quiet", "low", "standard", "turbo"],
+                "humidity_settings": [],
+            },
         }
     )
 

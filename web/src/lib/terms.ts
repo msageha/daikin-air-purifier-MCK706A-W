@@ -4,42 +4,79 @@ const HTTP_CONFLICT = 409;
 const HTTP_BAD_GATEWAY = 502;
 const HTTP_GATEWAY_TIMEOUT = 504;
 
+// API の全ての値の表示名を、画面に並べる順に持つ。Record なので、API に値が増えると型検査が漏れを検出する。
+// どの値を選べるかは API (AirStatus.choices) が本体の対応範囲から返す。null は表示名を確かめられていない値で、
+// API の値のまま出す (MCK706A には無く、公式アプリの資料にも名前が無い)。
+
+const COURSE_LABELS: Record<Course, string | null> = {
+  smart: "スマート",
+  manual: "手動",
+  auto_fan: "風量自動",
+  econo: "節電",
+  pollen: "花粉",
+  moist: "のど・はだ",
+  circulator: "サーキュレーター",
+  laundry_dry: null,
+  night_laundry_dry: null,
+  water_deodorize: null,
+  internal_dry: null,
+};
+
+const FAN_SPEED_LABELS: Record<FanSpeed, string | null> = {
+  quiet: "しずか",
+  low: "弱",
+  standard: "標準",
+  high: "強",
+  turbo: "ターボ",
+};
+
+const HUMIDITY_SETTING_LABELS: Record<HumiditySetting, string | null> = {
+  off: null,
+  low: "低め",
+  standard: "標準",
+  high: "高め",
+  continuous: "連続",
+};
+
+/** values を、表示名の表に並ぶ順の選択肢にする。 */
+function choicesOf<T extends string>(
+  labels: Record<T, string | null>,
+  values: readonly T[],
+): Choice<T>[] {
+  const order = Object.keys(labels);
+  // toSorted は Firefox 115 より前に無いので、コピーを sort する。
+  return [...values]
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+    .map((value) => ({ value, label: labels[value] ?? value }));
+}
+
 /** 画面に並べる選択肢。value は API に送る値、label は表示名。 */
 export interface Choice<T extends string> {
   value: T;
   label: string;
 }
 
-// MCK706A で選べる値を、画面に並べる順に持つ。ほかの機種向けの値は API が 409 を返すので並べない
-// (README の「指定できる値」)。
-
-export const COURSE_CHOICES: readonly Choice<Course>[] = [
-  { value: "smart", label: "スマート" },
-  { value: "manual", label: "手動" },
-  { value: "auto_fan", label: "風量自動" },
-  { value: "econo", label: "節電" },
-  { value: "pollen", label: "花粉" },
-  { value: "moist", label: "のど・はだ" },
-  { value: "circulator", label: "サーキュレーター" },
-];
-
-export function quotedCourseLabel(course: Course): string {
-  const label = COURSE_CHOICES.find((choice) => choice.value === course)?.label ?? course;
-  return `「${label}」`;
+export function courseChoices(courses: readonly Course[]): Choice<Course>[] {
+  return choicesOf(COURSE_LABELS, courses);
 }
 
-export const FAN_SPEED_CHOICES: readonly Choice<FanSpeed>[] = [
-  { value: "quiet", label: "しずか" },
-  { value: "low", label: "弱" },
-  { value: "standard", label: "標準" },
-  { value: "turbo", label: "ターボ" },
-];
+export function fanSpeedChoices(speeds: readonly FanSpeed[]): Choice<FanSpeed>[] {
+  return choicesOf(FAN_SPEED_LABELS, speeds);
+}
 
-export const HUMIDITY_SETTING_CHOICES: readonly Choice<HumiditySetting>[] = [
-  { value: "low", label: "低め" },
-  { value: "standard", label: "標準" },
-  { value: "high", label: "高め" },
-];
+export function humiditySettingChoices(
+  settings: readonly HumiditySetting[],
+): Choice<HumiditySetting>[] {
+  return choicesOf(HUMIDITY_SETTING_LABELS, settings);
+}
+
+export function courseLabel(course: Course): string {
+  return COURSE_LABELS[course] ?? course;
+}
+
+export function quotedCourseLabel(course: Course): string {
+  return `「${courseLabel(course)}」`;
+}
 
 /**
  * 失敗を、利用者が次にすることが分かる文にする。API の detail は英語で、本体の内部の用語を含み、
