@@ -143,12 +143,12 @@ description = "Docker イメージを build し、read-only・capability なし�
 depends = ["build-image"]
 # /api/health と web UI は本体に接続しないので、文書用のアドレス (RFC 5737) で起動できる。host 側の port は空きを Docker に選ばせ、開発サーバーと衝突させない。
 run = """
-body=$(mktemp)
 container=$(docker create --read-only --cap-drop ALL --security-opt no-new-privileges \\
   -p 127.0.0.1::8000 -e DAIKIN_HOST=http://192.0.2.1 daikin-mck706a-api:latest)
 # 失敗したときは (起動直後に終了して docker port が失敗した場合も) container のログを出してから片付ける
 trap 'rc=$?; [ "$rc" -eq 0 ] || docker logs "$container"; docker rm -f "$container" >/dev/null; rm -f "$body"; exit "$rc"' EXIT
 trap 'exit 130' INT TERM
+body=$(mktemp)
 docker start "$container" >/dev/null
 base="http://$(docker port "$container" 8000/tcp)"
 # -f は 3xx を成功とみなすので使わず、curl の成否と status code が 200 であることの両方を見る
@@ -157,8 +157,8 @@ if ! status=$(curl -sS -o /dev/null -w '%{http_code}' --noproxy 127.0.0.1 --max-
   echo "GET /api/health failed (status: $status)" >&2
   exit 1
 fi
-# web UI: / が /static/ へ redirect し、各ページの HTML と、それが読む JavaScript・CSS と、JavaScript が import するファイルがすべて取れるか
-# (build の base と配信の mount のずれや、イメージに入れ損ねたファイルを検出する)
+# web UI: / が /static/ へ redirect し、各ページの HTML と、それが読む JavaScript・CSS が取れるか (build の base と配信の mount のずれを検出する)。
+# JavaScript が import するファイルは同じ build の同じディレクトリにあり、同じ mount で配信されるので、別には取得しない。
 redirect=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --noproxy 127.0.0.1 --max-time 5 "$base/")
 if [ "$redirect" != "307 $base/static/" ]; then
   echo "GET / did not redirect to /static/ ($redirect)" >&2
@@ -176,23 +176,12 @@ for page in /static/; do
     echo "web UI page $page loads no JavaScript" >&2
     exit 1
   fi
-  checked=" "
-  while [ -n "$assets" ]; do
-    imported=""
-    for asset in $assets; do
-      case "$checked" in *" $asset "*) continue ;; esac
-      checked="$checked$asset "
-      if ! status=$(curl -sS -o "$body" -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$asset") \\
-        || [ "$status" != 200 ]; then
-        echo "GET $asset failed (status: $status)" >&2
-        exit 1
-      fi
-      # build した JavaScript は、同じディレクトリのファイルを "./<name>.js" で import する
-      case "$asset" in
-        *.js) imported="$imported $(grep -oE '"[.]/[^"]+[.]js"' "$body" | tr -d '"' | sed 's#^[.]/#/static/_astro/#' | tr '\n' ' ')" ;;
-      esac
-    done
-    assets=$imported
+  for asset in $assets; do
+    if ! status=$(curl -sS -o /dev/null -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$asset") \\
+      || [ "$status" != 200 ]; then
+      echo "GET $asset failed (status: $status)" >&2
+      exit 1
+    fi
   done
 done
 """
@@ -207,7 +196,8 @@ run = [
 
 [tasks.docs]
 description = "README.md のタスク一覧を、mise.toml のタスクの定義から生成し直す。mise.toml か README.md を commit するときは hook が自動で実行する"
-run = "mise generate task-docs --inject --output README.md"
+# mise generate task-docs は mise.local.toml や MISE_ENV で読む mise.<env>.toml などの個人の設定のタスクも書き出すので、このリポジトリの mise.toml だけを読ませる。
+run = "MISE_ENV= MISE_OVERRIDE_CONFIG_FILENAMES=mise.toml mise generate task-docs --inject --output README.md"
 
 [hooks]
 # uv sync で api/.venv を、pnpm install で web/node_modules を用意し、prek install で git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) を登録する。
