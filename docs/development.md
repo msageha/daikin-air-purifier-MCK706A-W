@@ -149,7 +149,7 @@ ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise run zizmor
 
 Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock`、`Dockerfile` の node の image と pnpm の配布物、hook の `rev` と commitlint の依存、workflow の `uses:` の commit SHA、`dprint.json` の plugin を更新します。
 
-更新 PR は月曜の朝 (Asia/Tokyo) に作られ、開いたままの更新 PR への追加の更新もこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られます)。
+更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は PR を作った回の次の実行で merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られます)。
 
 | 更新の種類                                                                 | PR                                                                 | merge                                                                           |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
