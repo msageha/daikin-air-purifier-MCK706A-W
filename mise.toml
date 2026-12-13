@@ -111,7 +111,20 @@ run = """
 #!/usr/bin/env bash
 status=0
 pnpm exec astro check --minimumFailingSeverity hint || status=1
-pnpm exec biome check --error-on-warnings . || status=1
+# biome の exit code には warning と info の診断が反映されない (既定が info の規則がある) ので、SARIF の report に診断が 1 件でもあれば失敗にする。
+# biome が失敗したときは report が書かれないことがあるので読まない。
+report="$(mktemp)" || exit 1
+trap 'rm -f "$report"' EXIT
+if pnpm exec biome check --reporter=default --reporter=sarif --reporter-file="$report" .; then
+  node -e '
+const { runs } = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+if (runs.some((run) => run.results.length > 0)) {
+  console.error("biome reported diagnostics; every diagnostic, including info, must be fixed");
+  process.exit(1);
+}' "$report" || status=1
+else
+  status=1
+fi
 exit "$status"
 """
 
@@ -152,12 +165,12 @@ description = "Docker イメージを build し、read-only・capability なし�
 depends = ["build-image"]
 # /api/health と web UI は本体に接続しないので、文書用のアドレス (RFC 5737) で起動できる。host 側の port は空きを Docker に選ばせ、開発サーバーと衝突させない。
 run = """
+body=$(mktemp)
 container=$(docker create --read-only --cap-drop ALL --security-opt no-new-privileges \\
   -p 127.0.0.1::8000 -e DAIKIN_HOST=http://192.0.2.1 daikin-mck706a-api:latest)
 # 失敗したときは (起動直後に終了して docker port が失敗した場合も) container のログを出してから片付ける
 trap 'rc=$?; [ "$rc" -eq 0 ] || docker logs "$container"; docker rm -f "$container" >/dev/null; rm -f "$body"; exit "$rc"' EXIT
 trap 'exit 130' INT TERM
-body=$(mktemp)
 docker start "$container" >/dev/null
 base="http://$(docker port "$container" 8000/tcp)"
 # -f は 3xx を成功とみなすので使わず、curl の成否と status code が 200 であることの両方を見る
@@ -166,8 +179,8 @@ if ! status=$(curl -sS -o /dev/null -w '%{http_code}' --noproxy 127.0.0.1 --max-
   echo "GET /api/health failed (status: $status)" >&2
   exit 1
 fi
-# web UI: / が /static/ へ redirect し、各ページの HTML と、それが読む JavaScript・CSS が取れるか (build の base と配信の mount のずれを検出する)。
-# JavaScript が import するファイルは同じ build の同じディレクトリにあり、同じ mount で配信されるので、別には取得しない。
+# web UI: / が /static/ へ redirect し、各ページの HTML と、それが読む JavaScript・CSS と、JavaScript が import するファイルがすべて取れるか
+# (build の base と配信の mount のずれや、イメージに入れ損ねたファイルを検出する)
 redirect=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --noproxy 127.0.0.1 --max-time 5 "$base/")
 if [ "$redirect" != "307 $base/static/" ]; then
   echo "GET / did not redirect to /static/ ($redirect)" >&2
@@ -185,12 +198,23 @@ for page in /static/; do
     echo "web UI page $page loads no JavaScript" >&2
     exit 1
   fi
-  for asset in $assets; do
-    if ! status=$(curl -sS -o /dev/null -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$asset") \\
-      || [ "$status" != 200 ]; then
-      echo "GET $asset failed (status: $status)" >&2
-      exit 1
-    fi
+  checked=" "
+  while [ -n "$assets" ]; do
+    imported=""
+    for asset in $assets; do
+      case "$checked" in *" $asset "*) continue ;; esac
+      checked="$checked$asset "
+      if ! status=$(curl -sS -o "$body" -w '%{http_code}' --noproxy 127.0.0.1 --max-time 5 "$base$asset") \\
+        || [ "$status" != 200 ]; then
+        echo "GET $asset failed (status: $status)" >&2
+        exit 1
+      fi
+      # build した JavaScript は、同じディレクトリのファイルを "./<name>.js" で import する
+      case "$asset" in
+        *.js) imported="$imported $(grep -oE '"[.]/[^"]+[.]js"' "$body" | tr -d '"' | sed 's#^[.]/#/static/_astro/#' | tr '\n' ' ')" ;;
+      esac
+    done
+    assets=$imported
   done
 done
 """

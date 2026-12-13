@@ -70,7 +70,7 @@
       "groupSlug": "non-major-review"
     },
     {
-      "description": "GHCR・GCR のベースイメージは公開日時が無く 7 日の猶予を置けないので、版の更新も人手でレビューする PR に入れる (自動で merge しないので、上の集約 PR と違い schedule の外では更新しない)",
+      "description": "GHCR・GCR のベースイメージは公開日時が無く 7 日の猶予を置けないので、版の更新も人手でレビューする PR に入れる。minor・patch は上の集約 PR の rule にも当たり updateNotScheduled: true を受け継ぐので、レビュー用の PR を schedule の外で更新しないよう false に戻す",
       "matchDatasources": [
         "docker"
       ],
