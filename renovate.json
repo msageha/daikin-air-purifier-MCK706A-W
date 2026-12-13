@@ -16,6 +16,10 @@
     "enabled": false
   },
   "minimumReleaseAge": "7 days",
+  "vulnerabilityAlerts": {
+    "description": "脆弱性の alert による更新は 7 日の猶予を待たずに作られる (minimumReleaseAge が外れる) ので、packageRules の automerge を上書きし、人がレビューして merge する",
+    "automerge": false
+  },
   "platformAutomerge": false,
   "schedule": [
     "before 9am on monday"
@@ -84,18 +88,6 @@
       "updateNotScheduled": false
     },
     {
-      "description": "major は猶予期間だけでは供給網攻撃を防ぎきれず、破壊的変更を含むので、個別の PR で人手でレビューする。node・pnpm の major は mise.toml と Dockerfile の両方を 1 つの PR で上げる",
-      "matchDepNames": [
-        "node",
-        "pnpm"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "groupName": "node and pnpm major",
-      "groupSlug": "node-pnpm-major"
-    },
-    {
       "description": "lock file maintenance には公開日時が無く minimumReleaseAge の判定が常に pending になるので、7 日の猶予は api/pyproject.toml の exclude-newer と web/pnpm-workspace.yaml の minimumReleaseAge で守り、CI が通れば自動で merge する (schedule の外でも merge できるよう updateNotScheduled を有効にする)",
       "matchUpdateTypes": [
         "lockFileMaintenance"
@@ -107,20 +99,6 @@
     }
   ],
   "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Dockerfile の ADD が取る pnpm の release asset の、URL のバージョンと sha256 を更新する (tag は v prefix 付きなので currentValue に含めて照合する)。mise.toml の pnpm は mise manager が更新する",
-      "managerFilePatterns": [
-        "/(^|/)Dockerfile$/"
-      ],
-      "matchStrings": [
-        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64})\\s*\\\\\\s*https://github\\.com/pnpm/pnpm/releases/download/(?<currentValue>v\\d+\\.\\d+\\.\\d+)/"
-      ],
-      "datasourceTemplate": "github-release-attachments",
-      "packageNameTemplate": "pnpm/pnpm",
-      "depNameTemplate": "pnpm",
-      "versioningTemplate": "semver"
-    },
     {
       "customType": "regex",
       "description": "dprint.json の公式プラグイン (dprint/dprint-plugin-*) の WASM URL を更新する。@ 以降の sha256 checksum は github-release-attachments datasource が release asset (plugin.wasm) の実ハッシュ照合で追従させる",

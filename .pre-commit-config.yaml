@@ -64,13 +64,6 @@ repos:
         language: system
         entry: mise exec -- hadolint
         types: [dockerfile]
-      - id: docker-pins
-        name: Check that Dockerfile pins the same node and pnpm as mise.lock
-        language: system
-        entry: mise run check-docker-pins
-        files: ^(Dockerfile|mise\.lock)$
-        pass_filenames: false
-        include_deleted: true
       # --force-exclude: prek はファイルを明示して渡すため、これが無いと typos.toml の extend-exclude が効かない
       - id: typos
         name: Check spelling with typos
@@ -118,11 +111,11 @@ repos:
         include_deleted: true
         stages: [pre-push]
       # Biome は web/biome.jsonc を web/ から読む (直下から --config-path で指すと設定の入れ子として拒否する) ので、
-      # web/ へ移り、渡されたパスから web/ を外して整形する。
+      # web/ へ移り、渡されたパスから web/ を外して整形する。mise run format-web と同じく、先に依存を web/pnpm-lock.yaml と揃える。
       - id: format-web
         name: Format web sources with biome
         language: system
-        entry: mise exec -- bash -c 'cd web && exec node_modules/.bin/biome check --write --linter-enabled=false --files-ignore-unknown=true --no-errors-on-unmatched "${@#web/}"' --
+        entry: mise exec -- bash -c 'mise run install-web && cd web && exec node_modules/.bin/biome check --write --linter-enabled=false --files-ignore-unknown=true --no-errors-on-unmatched "${@#web/}"' --
         files: ^web/
         stages: [pre-commit]
       # web の型は API の OpenAPI から生成するので、API の Python の変更でも実行する。

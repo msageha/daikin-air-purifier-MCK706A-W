@@ -263,12 +263,6 @@ Docker イメージ daikin-mck706a-api:latest を build する
 
 web UI をビルドし、API が /static/ で配信する api/src/api/static に置く
 
-## `check-docker-pins`
-
-- **Usage:** `check-docker-pins`
-
-Dockerfile の node のイメージと pnpm の配布物が、mise.lock の node・pnpm と同じ版か検査する
-
 ## `check-image`
 
 - Depends: build-image
