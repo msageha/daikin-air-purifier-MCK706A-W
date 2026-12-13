@@ -103,7 +103,7 @@ curl -X POST http://127.0.0.1:8000/api/power -H 'Content-Type: application/json'
 curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json' -d '{"course": "pollen"}'
 ```
 
-操作が成功した (200 が返った) 後に `/api/status` を読むと、操作後の状態が返ります。書き込み先を指定したときに `/api/status` に出る値は、「[指定できる値](#指定できる値)」にあります。
+操作の要求がこのサーバーに届いた後に `/api/status` を読むと、操作の後の状態が返ります。操作の応答を待たずに (タイムアウトの後などに) 読んでも、操作が終わってから本体を読みます。ただし、書き込み先を指定して今の運転の側以外に書いた値は `/api/status` に出ません (「[指定できる値](#指定できる値)」)。
 
 ### Endpoint
 
