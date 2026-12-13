@@ -1,8 +1,8 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from api import DaikinService, WebFiles, router
 from daikin import (
@@ -35,6 +35,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(router)
+
+
+@app.middleware("http")
+async def forbid_framing(  # noqa: PLR0917 - Starlette が位置引数で呼ぶ
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    # web UI と /docs の Swagger UI からは本体を操作できるので、別のサイトのページに埋め込ませない (clickjacking の防止)。
+    # web UI の <meta> の CSP では frame-ancestors を指定できないので、ヘッダで付ける。
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    return response
 
 
 @app.exception_handler(DaikinConnectionError)
