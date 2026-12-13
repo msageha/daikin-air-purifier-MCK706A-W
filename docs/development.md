@@ -160,7 +160,7 @@ Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依�
 
 - 版の変わらない digest の更新は、tag を別の commit や image に付け替えたときに起きます。乗っ取られた action やイメージの公開でもこの形になるので、自動では merge しません。
 - GHCR・GCR のベースイメージは Renovate が公開日時を取得できず、7 日の猶予を置けないので、自動では merge しません。
-- node・pnpm は `mise.toml` と `Dockerfile` を Renovate が別々に選ぶので、片方だけが 7 日の猶予を満たした週は片方だけが上がります。その PR は docker-pins の検査で CI が失敗して自動では merge されず、もう片方も上がる次の更新で通ります。
+- node・pnpm は `mise.toml` と `Dockerfile` を Renovate が別々に選ぶので、片方だけが 7 日の猶予を満たした週は片方だけが上がります。その PR は docker-pins の検査で CI が失敗して自動では merge されず、両方が同じ版に揃った更新で通ります。
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
