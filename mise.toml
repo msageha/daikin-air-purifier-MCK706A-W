@@ -13,14 +13,16 @@ zizmor = "1.33.1"
 # actionlint は PATH に shellcheck があるときだけ run: スクリプトを検査するため、
 # ローカルと CI で検査内容が変わらないように pin する
 shellcheck = "0.11.0"
+node = "26.14.0"
+pnpm = "12.26.0"
 
-[tasks.dev]
-description = "開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する"
+[tasks."dev:api"]
+description = "API の開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する"
 dir = "{{config_root}}/api"
 run = "uv run uvicorn main:app --reload --app-dir src --host 127.0.0.1 --port 8000"
 
-[tasks.test]
-description = "テストを並列に実行し、coverage を表示する。実機には接続しない"
+[tasks."test:api"]
+description = "API のテストを並列に実行し、coverage を表示する。実機には接続しない"
 dir = "{{config_root}}/api"
 # 計測は worker・API サーバーのプロセスごとの断片に分かれ、report がまとめて集計する。
 # 中断した実行や、同じ checkout で並行して走る実行 (手動と pre-push の hook 等) の断片を混ぜないよう、
@@ -42,8 +44,8 @@ if ! uv run --locked python -c 'import json, sys; files = json.load(open(sys.arg
 fi
 """
 
-[tasks.lint]
-description = "Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する"
+[tasks."lint:api"]
+description = "API の Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する"
 dir = "{{config_root}}/api"
 # 1 つ目の失敗で止めず、全部の検査の結果を出してから失敗を返す。
 run = """
@@ -56,14 +58,61 @@ uv run --locked ty check || status=1
 exit "$status"
 """
 
-[tasks.format]
-description = "Python のファイルを整形し、import を並べ替える"
+[tasks."format:api"]
+description = "API の Python のファイルを整形し、import を並べ替える"
 dir = "{{config_root}}/api"
 # ruff format は import を並べ替えないので、import の並びの規則 (I) の修正を先に適用する。
 run = [
   "uv run --locked ruff check --select I --fix .",
   "uv run --locked ruff format .",
 ]
+
+[tasks."dev:web"]
+description = "web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev:api のサーバーへ送る"
+dir = "{{config_root}}/web"
+run = "pnpm run dev"
+
+[tasks.openapi-types]
+description = "API の OpenAPI schema を web/openapi.json に書き出し、web の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint:web が先に実行する"
+# OpenAPI の生成は本体に接続しないが、settings の読み込みに DAIKIN_HOST が要るので、文書用のアドレス (RFC 5737) を渡す。
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+DAIKIN_HOST=http://192.0.2.1 PYTHONPATH=api/src uv run --locked --project api python -c '
+import json, sys
+from main import app
+json.dump(app.openapi(), sys.stdout, ensure_ascii=False, indent=2)
+' > web/openapi.json
+pnpm --dir web exec openapi-typescript openapi.json --output src/api/schema.d.ts
+"""
+
+[tasks."lint:web"]
+description = "web UI の型 (astro check)、lint と整形 (biome) を検査する"
+depends = ["openapi-types"]
+dir = "{{config_root}}/web"
+# 1 つ目の失敗で止めず、全部の検査の結果を出してから失敗を返す。
+run = """
+#!/usr/bin/env bash
+status=0
+pnpm exec astro check --minimumFailingSeverity hint || status=1
+pnpm exec biome check --error-on-warnings . || status=1
+exit "$status"
+"""
+
+[tasks."format:web"]
+description = "web UI のファイルを整形し、import と CSS のプロパティを並べ替える"
+dir = "{{config_root}}/web"
+run = "pnpm run format"
+
+[tasks."build:web"]
+description = "web UI をビルドし、API が /static/ で配信する api/src/api/static に置く"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm --dir web run build
+find api/src/api/static -mindepth 1 ! -name .gitkeep -delete
+cp -R web/dist/. api/src/api/static/
+"""
 
 [tasks.pre-commit]
 description = "commit 時の hook を、no-commit-to-branch を除いて git が追跡する全ファイルに実行する (CI の prek job の Run prek step と同じ検査)。整形する hook はファイルを書き換える"
@@ -156,13 +205,18 @@ exit "${failed}"
 '''
 
 [hooks]
-# uv sync で api/.venv を用意し、prek install で git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) を登録する。
-# --locked: CI (mise install --locked) でもこの hook が走るため、ここで uv.lock を書き換えてしまうと
-# 後続の uv run --locked が pyproject.toml との不整合を検出できなくなる
+# uv sync で api/.venv を、pnpm install で web/node_modules を用意し、prek install で git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) を登録する。
+# --locked・--frozen-lockfile: CI (mise install --locked) でもこの hook が走るため、ここで uv.lock や pnpm-lock.yaml を
+# 書き換えてしまうと、後続の検査が pyproject.toml・package.json との不整合を検出できなくなる
 postinstall = """
 uv sync --locked --project api
+pnpm --dir web install --frozen-lockfile
 prek install
 """
+
+[env]
+# astro は既定で、利用状況を telemetry.astro.build へ送る。
+ASTRO_TELEMETRY_DISABLED = "1"
 
 [settings]
 lockfile = true

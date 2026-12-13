@@ -2,12 +2,13 @@
 
 [![CI](https://github.com/msageha/daikin-air-purifier-MCK706A-W/actions/workflows/ci.yaml/badge.svg?event=pull_request)](https://github.com/msageha/daikin-air-purifier-MCK706A-W/actions/workflows/ci.yaml)
 
-ダイキンの加湿空気清浄機 **MCK706A-W** を、同じ LAN から HTTP で監視・操作する REST サーバーです。
+ダイキンの加湿空気清浄機 **MCK706A-W** を、同じ LAN から HTTP で監視・操作する REST サーバーと、ブラウザで使う web UI です。
 公式アプリが LAN 内で使う、仕様が公開されていない本体の API (`/dsiot/multireq`) を、扱いやすい JSON の API に変換します。クラウドは経由しません。
 
 ```mermaid
 flowchart LR
-    client["クライアント<br>(curl・Home Assistant など)"] -- "HTTP /api/*" --> server["このサーバー"]
+    browser["ブラウザ (web UI)"] -- "HTTP /static/*・/api/*" --> server["このサーバー"]
+    client["クライアント<br>(curl・Home Assistant など)"] -- "HTTP /api/*" --> server
     server -- "POST /dsiot/multireq" --> unit["MCK706A 本体"]
 ```
 
@@ -30,7 +31,7 @@ flowchart LR
 
 ```sh
 mise trust     # 初回だけ。このディレクトリの mise.toml を信頼する
-mise install   # ツールと Python の依存を入れ、git hooks を登録する
+mise install   # ツールと Python・web UI の依存を入れ、git hooks を登録する
 ```
 
 `DAIKIN_HOST` は、git 管理外の `mise.local.toml` に書くと `mise run` のタスクに渡ります (アプリは `.env` を読みません)。
@@ -42,10 +43,10 @@ DAIKIN_HOST = "http://192.168.1.100"
 
 | 起動方法                          | コマンド                                           | アクセスできる範囲                            |
 | --------------------------------- | -------------------------------------------------- | --------------------------------------------- |
-| ソースから (ソースの変更で再起動) | `mise run dev`                                     | 起動したマシンだけ (`127.0.0.1`)              |
+| ソースから (ソースの変更で再起動) | `mise run build:web` の後に `mise run dev:api`     | 起動したマシンだけ (`127.0.0.1`)              |
 | Docker (Docker が必要)            | `mise run build-image` の後に `mise run run-image` | LAN 内のほかの機器からも (ホストの port 8000) |
 
-起動したら http://127.0.0.1:8000/docs (Swagger UI) で全 endpoint を試せます。
+起動したら http://127.0.0.1:8000/ で web UI を開けます。状態は 10 秒ごとに読み直します。http://127.0.0.1:8000/docs (Swagger UI) では全 endpoint を試せます。
 
 サーバーは本体への通信を 1 件ずつ順に送ります。この制御は 1 つのプロセスの中でしか効かないので、uvicorn の worker を増やしたり、1 台の本体に複数のサーバーをつないだりしないでください (上のどちらの起動方法も worker 1 つで動きます)。
 
@@ -106,46 +107,54 @@ curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json
 
 ### Endpoint
 
-| Method | Path                    | 内容                                                                 |
-| ------ | ----------------------- | -------------------------------------------------------------------- |
-| GET    | `/api/health`           | サーバーの状態と接続先 (本体には通信しない)                          |
-| GET    | `/api/info`             | 機器情報 (名前・MAC アドレス・ファームウェア・接続中の Wi-Fi 等)     |
-| GET    | `/api/status`           | 運転状態とセンサー値                                                 |
-| POST   | `/api/power`            | 電源 (`{"on": true}`)                                                |
-| POST   | `/api/humidify`         | 加湿 + 空気清浄 / 空気清浄のみの切り替え (`{"on": true}` で加湿あり) |
-| POST   | `/api/course`           | コース (`{"course": "smart"}`)                                       |
-| POST   | `/api/fan-speed`        | 風量 (`{"fan_speed": "turbo"}`)                                      |
-| POST   | `/api/humidity-setting` | 湿度設定 (`{"humidity_setting": "standard"}`)                        |
-| GET    | `/api/tree`             | 運転とセンサーの全プロパティを復号した値 (調査用)                    |
-| POST   | `/api/read`             | 指定したアドレスの本体の応答を返す (調査用。結果コードは判定しない)  |
-| POST   | `/api/write`            | 任意のプロパティを書き込む (調査用。`"confirm": true` が必須)        |
+| Method | Path                    | 内容                                                                              |
+| ------ | ----------------------- | --------------------------------------------------------------------------------- |
+| GET    | `/api/health`           | サーバーの状態と接続先 (本体には通信しない)                                       |
+| GET    | `/api/info`             | 機器情報 (名前・MAC アドレス・ファームウェア・接続中の Wi-Fi 等)                  |
+| GET    | `/api/status`           | 運転状態とセンサー値                                                              |
+| POST   | `/api/power`            | 電源 (`{"on": true}`)                                                             |
+| POST   | `/api/humidify`         | 加湿 + 空気清浄 / 空気清浄のみの切り替え (`{"on": true}` で加湿あり)              |
+| POST   | `/api/course`           | コース (`{"course": "smart"}`。書き込み先の `humidify` を指定できる)              |
+| POST   | `/api/fan-speed`        | 風量 (`{"fan_speed": "turbo"}`。書き込み先の `humidify` を指定できる)             |
+| POST   | `/api/humidity-setting` | 湿度設定 (`{"humidity_setting": "standard"}`。書き込み先の `course` を指定できる) |
+| GET    | `/api/tree`             | 運転とセンサーの全プロパティを復号した値 (調査用)                                 |
+| POST   | `/api/read`             | 指定したアドレスの本体の応答を返す (調査用。結果コードは判定しない)               |
+| POST   | `/api/write`            | 任意のプロパティを書き込む (調査用。`"confirm": true` が必須)                     |
 
 ### 指定できる値
 
 MCK706A で使える値です。
 
-| 項目               | 値                                                                | 条件                                                                    |
-| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `course`           | `smart` `manual` `auto_fan` `econo` `pollen` `moist` `circulator` | `moist` (のど・はだ) は加湿運転中だけ                                   |
-| `fan_speed`        | `quiet` `low` `standard` `turbo`                                  | 運転に効くのはコースが `manual` のときだけ                              |
-| `humidity_setting` | `low` `standard` `high`                                           | 加湿運転のコースが `smart` / `moist` のときは本体が自動で決め、変更不可 |
+| 項目               | 値                                                                | 条件                                                          |
+| ------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `course`           | `smart` `manual` `auto_fan` `econo` `pollen` `moist` `circulator` | `moist` (のど・はだ) は加湿運転の側だけ                       |
+| `fan_speed`        | `quiet` `low` `standard` `turbo`                                  | 運転に効くのはコースが `manual` のときだけ                    |
+| `humidity_setting` | `low` `standard` `high`                                           | コースが `smart` / `moist` のときは本体が自動で決め、変更不可 |
 
 ほかの機種向けの値や、今の運転状態では選べない値を指定すると、本体に書き込まずに 409 を返します。
 
-本体は「空気清浄のみ」と「加湿」の運転ごとにコースと風量を持ち、片方を変えると数秒後にもう片方へ同じ値が入ります。湿度設定は加湿運転のコースに対して書き込むので、空気清浄のみの運転中にコースを変えた直後は、変更前のコースに書き込まれるか 409 になります。
+本体は「空気清浄のみ」と「加湿」の運転ごとにコースと風量を持ち、片方を変えると数秒後にもう片方へ同じ値が入ります。湿度設定はコースごとに持ちます。コース・風量・湿度設定の書き込み先は、次の項目で指定できます。
+
+| Endpoint                        | 書き込み先を指定する項目                                       | 省いたときの書き込み先         |
+| ------------------------------- | -------------------------------------------------------------- | ------------------------------ |
+| `/api/course`・`/api/fan-speed` | `humidify` (`true` で加湿運転の側、`false` で空気清浄のみの側) | 書き込む時点の運転の側         |
+| `/api/humidity-setting`         | `course`                                                       | 書き込む時点の加湿運転のコース |
+
+`/api/status` が返すのは、今の運転の側のコース・風量と、加湿運転のコースの湿度設定です。それ以外の書き込み先に書いた値は `/api/tree` で確かめます。
+
+省くと、書き込む時点の本体の状態から書き込み先を決めます。`/api/status` で状態を読んでから書き込むまでに本体の状態が変わると (ほかの操作や、上の数秒の反映)、読んだ状態とは別の側やコースに書き込みます。読んだ状態に合わせて書き込むときは、書き込み先を指定してください。
 
 ```mermaid
 sequenceDiagram
     participant C as クライアント
     participant U as 本体 (このサーバー経由)
-    C->>U: /api/course (空気清浄のみの運転のコースを変える)
+    C->>U: /api/course {"course": "pollen"} (空気清浄のみの運転中)
     Note over U: 加湿運転のコースは数秒間、変更前のまま
-    C->>U: /api/humidity-setting
+    C->>U: /api/humidity-setting {"humidity_setting": "high"}
     Note over U: 変更前のコースに書き込まれるか、409 になる
-    Note over U: 数秒後、加湿運転のコースにも同じ値が入る
+    C->>U: /api/humidity-setting {"humidity_setting": "high", "course": "pollen"}
+    Note over U: pollen の湿度設定に書き込まれる
 ```
-
-コースを変えてから湿度設定を変えるときは、数秒待ってから呼んでください。
 
 ### エラー
 
@@ -160,7 +169,7 @@ sequenceDiagram
 
 ## 注意
 
-- 認証はありません。本体と、Docker で起動したこのサーバーは、LAN 内の誰でも読み書きできます。LAN の外に公開するときは、認証を持つ reverse proxy を手前に置き、このサーバーの port には proxy からしか届かないようにしてください。
+- 認証はありません。本体と、Docker で起動したこのサーバーは、LAN 内の誰でも読み書きできます。LAN の外に公開するときは、認証を持つ reverse proxy を手前に置き、このサーバーの port には proxy からしか届かないようにしてください。web UI は `/static/` と `/api/` をホストの直下に置く前提なので、proxy ではパスを前置せずに (`/daikin/` などのサブパスの下ではなく) 公開してください。
 - 動作を確かめたのは MCK706A (ファームウェア `3_15_0`) だけです。ファームウェアの更新で本体の API が変わる可能性があります。
 
 ## 開発
@@ -175,15 +184,20 @@ sequenceDiagram
 | Task | 内容 |
 | --- | --- |
 | `build-image` | Docker イメージ daikin-mck706a-api:latest を build する |
+| `build:web` | web UI をビルドし、API が /static/ で配信する api/src/api/static に置く |
 | `clean` | キャッシュと coverage の生成物を削除する |
-| `dev` | 開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する |
+| `dev:api` | API の開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する |
+| `dev:web` | web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev:api のサーバーへ送る |
 | `docs` | README.md のタスク一覧を、mise.toml のタスクの説明から作り直す |
-| `format` | Python のファイルを整形し、import を並べ替える |
-| `lint` | Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する |
+| `format:api` | API の Python のファイルを整形し、import を並べ替える |
+| `format:web` | web UI のファイルを整形し、import と CSS のプロパティを並べ替える |
+| `lint:api` | API の Python の lint と整形 (ruff)、モジュール間の依存の向き (import-linter)、型 (ty) を検査する |
+| `lint:web` | web UI の型 (astro check)、lint と整形 (biome) を検査する |
+| `openapi-types` | API の OpenAPI schema を web/openapi.json に書き出し、web の TypeScript の型 (web/src/api/schema.d.ts) を生成する。lint:web が先に実行する |
 | `pre-commit` | commit 時の hook を、no-commit-to-branch を除いて git が追跡する全ファイルに実行する (CI の prek job の Run prek step と同じ検査)。整形する hook はファイルを書き換える |
 | `run-image` | Docker イメージを port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す |
 | `template-diff` | dope-corp/template から取り込んだ共通ファイルと、template の main との差分を表示する |
-| `test` | テストを並列に実行し、coverage を表示する。実機には接続しない |
+| `test:api` | API のテストを並列に実行し、coverage を表示する。実機には接続しない |
 <!-- /mise-tasks -->
 <!-- dprint-ignore-end -->
 

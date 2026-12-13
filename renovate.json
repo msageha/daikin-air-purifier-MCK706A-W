@@ -40,7 +40,7 @@
       "automergeType": "pr"
     },
     {
-      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は api/pyproject.toml の exclude-newer で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
+      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は api/pyproject.toml の exclude-newer と web/pnpm-workspace.yaml の minimumReleaseAge で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": null,
       "automerge": true,
@@ -48,6 +48,18 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Dockerfile の ADD が取る pnpm の release asset の、URL のバージョンと sha256 を更新する (tag は v prefix 付きなので currentValue に含めて照合する)",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64})\\s*\\\\\\s*https://github\\.com/pnpm/pnpm/releases/download/(?<currentValue>v\\d+\\.\\d+\\.\\d+)/"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "packageNameTemplate": "pnpm/pnpm",
+      "depNameTemplate": "pnpm",
+      "versioningTemplate": "semver"
+    },
     {
       "customType": "regex",
       "description": "dprint.json の公式プラグイン (dprint/dprint-plugin-*) の WASM URL を更新する。@ 以降の sha256 checksum は github-release-attachments datasource が release asset (plugin.wasm) の実ハッシュ照合で追従させる",

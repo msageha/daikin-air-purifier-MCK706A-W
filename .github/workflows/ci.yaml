@@ -30,7 +30,7 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-      # lint hook (mise run lint) は uv run --locked で動くため、api/uv.lock と api/pyproject.toml の不整合もここで失敗する
+      # lint-api hook (mise run lint:api) は uv run --locked で動くため、api/uv.lock と api/pyproject.toml の不整合もここで失敗する
       - name: Run prek
         run: mise run pre-commit
 
@@ -63,7 +63,7 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,4 +74,11 @@ jobs:
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - name: Run tests
-        run: mise run test
+        run: mise run test:api
+
+      - name: Build the web UI
+        run: mise run build:web
+
+      # Dockerfile は node・pnpm を mise とは別に固定するので、image を build して確かめる。
+      - name: Build the Docker image
+        run: mise run build-image

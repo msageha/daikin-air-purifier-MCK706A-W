@@ -11,7 +11,7 @@ strings.xml) の空気清浄機向け定義に合わせている。wire 値と�
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Course(StrEnum):
@@ -50,7 +50,12 @@ class HumiditySetting(StrEnum):
     CONTINUOUS = "continuous"
 
 
-class DeviceInfo(BaseModel):
+class _ResponseModel(BaseModel):
+    # 応答は値の無い項目も null で含むので、OpenAPI の応答の schema でも全項目を必須にする。
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class DeviceInfo(_ResponseModel):
     """edge.adp_i / adp_d / adp_r / dev_i から集めた機器・アダプタ情報。"""
 
     name: str | None = Field(
@@ -97,7 +102,7 @@ class DeviceInfo(BaseModel):
     )
 
 
-class AirStatus(BaseModel):
+class AirStatus(_ResponseModel):
     """adr_0100.dgc_status から復号した運転状態とセンサー値。"""
 
     power: bool | None = Field(default=None, description="運転中か", examples=[True])
@@ -167,7 +172,7 @@ class AirStatus(BaseModel):
     )
 
 
-class DecodedLeaf(BaseModel):
+class DecodedLeaf(_ResponseModel):
     """
     dsiot プロパティツリーの 1 リーフ。生の値と、可能なら復号した値を持つ。
 

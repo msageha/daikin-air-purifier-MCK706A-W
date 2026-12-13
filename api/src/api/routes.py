@@ -124,15 +124,17 @@ async def humidify(body: HumidifyRequest, *, service: Service) -> dict[str, bool
 
 @router.post("/course", tags=["control"])
 async def course(body: CourseRequest, *, service: Service) -> dict[str, str]:
-    """現在の運転切替側のコースを変える。選べないコースは 409。"""
-    await service.run(service.client.set_course, body.course)
+    """運転切替の側のコースを変える。その側で選べないコースは 409。"""
+    await service.run(service.client.set_course, body.course, humidify=body.humidify)
     return {"course": body.course}
 
 
 @router.post("/fan-speed", tags=["control"])
 async def fan_speed(body: FanSpeedRequest, *, service: Service) -> dict[str, str]:
-    """手動コースの風量を変える。コースが manual でないと運転には反映されない。"""
-    await service.run(service.client.set_fan_speed, body.fan_speed)
+    """運転切替の側の手動風量を変える。コースが manual でないと運転には反映されない。"""
+    await service.run(
+        service.client.set_fan_speed, body.fan_speed, humidify=body.humidify
+    )
     return {"fan_speed": body.fan_speed}
 
 
@@ -140,6 +142,10 @@ async def fan_speed(body: FanSpeedRequest, *, service: Service) -> dict[str, str
 async def humidity_setting(
     body: HumiditySettingRequest, *, service: Service
 ) -> dict[str, str]:
-    """加湿側のコースに対する湿度設定を変える。そのコースの湿度が自動のときは 409。"""
-    await service.run(service.client.set_humidity_setting, body.humidity_setting)
+    """コースに対する湿度設定を変える。そのコースの湿度が自動のときは 409。"""
+    await service.run(
+        service.client.set_humidity_setting,
+        body.humidity_setting,
+        course=body.course,
+    )
     return {"humidity_setting": body.humidity_setting}
