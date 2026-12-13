@@ -39,8 +39,8 @@ Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mi
 
 ## 設計上の制約
 
-- 本体への通信は `api/service.py` の `DaikinService` がプロセス内の lock で 1 件ずつ直列化し、同時に来た同じ読み取りを 1 回にまとめる。uvicorn は worker 1 つで運用する。
-- 認証は無く、LAN 内からの利用を前提にする。
+- 本体への通信は `src/api/service.py` の `DaikinService` がプロセス内の lock で 1 件ずつ直列化し、同時に来た同じ読み取りを 1 回にまとめる。uvicorn は worker 1 つで運用する。
+- 認証は無く、LAN 内からの利用を前提にする。状態を変える endpoint は POST で JSON の本文を受け取る形にする。別のサイトのページが JSON の Content-Type で送る要求はブラウザが preflight で止め (このサーバーは CORS を許可しない)、preflight の要らない Content-Type の本文は FastAPI が JSON として解析せず 422 にするので、本文の無い POST や GET の endpoint は別のサイトから操作できてしまう。
 - `daikin/` は FastAPI 非依存のまま保つ。`daikin` の例外から HTTP status への変換は `main.py` の exception handler で行う。
 - 設定は `settings.py` (pydantic-settings) で環境変数から読み、`.env` は読まない。必須は `DAIKIN_HOST` だけで、手元では git 管理外の `mise.local.toml` の `[env]` に書く。
-- 実機の状態を変える操作 (`POST /api/power`・`/api/humidify`・`/api/course`・`/api/fan-speed`・`/api/humidity-setting`・`/api/write`) は指示があるときだけ送る。`/api/write` は値の範囲を検査せず、範囲外の値を書くと以降の `/api/status` が 502 になる。
+- 実機の状態を変える操作 (`POST /api/power`・`/api/humidify`・`/api/course`・`/api/fan-speed`・`/api/humidity-setting`・`/api/write`) は指示があるときだけ送る。`/api/write` は値の範囲を検査せず、範囲外の値を書くと、`/api/status` が解釈するプロパティなら以降の `/api/status` が 502 になる。

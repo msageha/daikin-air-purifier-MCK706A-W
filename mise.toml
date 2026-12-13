@@ -167,6 +167,7 @@ depends = ["build-image"]
 # /api/health と web UI は本体に接続しないので、文書用のアドレス (RFC 5737) で起動できる。host 側の port は空きを Docker に選ばせ、開発サーバーと衝突させない。
 run = """
 body=$(mktemp)
+trap 'rm -f "$body"' EXIT
 container=$(docker create --read-only --cap-drop ALL --security-opt no-new-privileges \\
   -p 127.0.0.1::8000 -e DAIKIN_HOST=http://192.0.2.1 daikin-mck706a-api:latest)
 # 失敗したときは (起動直後に終了して docker port が失敗した場合も) container のログを出してから片付ける
@@ -212,7 +213,7 @@ for page in /static/; do
       fi
       # build した JavaScript は、同じディレクトリのファイルを "./<name>.js" で import する
       case "$asset" in
-        *.js) imported="$imported $(grep -oE '"[.]/[^"]+[.]js"' "$body" | tr -d '"' | sed 's#^[.]/#/static/_astro/#' | tr '\n' ' ')" ;;
+        *.js) imported="$imported $(grep -oE '"[.]/[^"]+[.]js"' "$body" | tr -d '"' | sed "s#^[.]/#${asset%/*}/#" | tr '\n' ' ')" ;;
       esac
     done
     assets=$imported

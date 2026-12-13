@@ -151,12 +151,12 @@ Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依�
 
 更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は PR を作った回の次の実行で merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られ、種類によらず人がレビューして merge します)。
 
-| 更新の種類                                                                                                        | PR                        | merge                            |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------------- |
-| minor / patch (node・pnpm と Docker Hub のイメージを含み、下の行を除く)                                           | 1 つの PR にまとめる      | 公開から 7 日後、CI が通れば自動 |
-| 版の変わらない digest・pin と、GHCR・GCR のベースイメージ・workflow の action・hook・jactionlint の minor / patch | 別の 1 つの PR にまとめる | 人がレビューして merge           |
-| major                                                                                                             | 個別の PR                 | 人がレビューして merge           |
-| `api/uv.lock` と、web と `tools/commitlint` の `pnpm-lock.yaml` の再解決 (lock file maintenance)                  | 別の PR                   | CI が通れば自動                  |
+| 更新の種類                                                                                                        | PR                                                 | merge                            |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
+| minor / patch (node・pnpm と Docker Hub のイメージを含み、下の行を除く)                                           | 1 つの PR にまとめる                               | 公開から 7 日後、CI が通れば自動 |
+| 版の変わらない digest・pin と、GHCR・GCR のベースイメージ・workflow の action・hook・jactionlint の minor / patch | 別の 1 つの PR にまとめる                          | 人がレビューして merge           |
+| major                                                                                                             | 個別の PR (同じ monorepo のパッケージは 1 つの PR) | 人がレビューして merge           |
+| `api/uv.lock` と、web と `tools/commitlint` の `pnpm-lock.yaml` の再解決 (lock file maintenance)                  | 別の PR                                            | CI が通れば自動                  |
 
 - 版の変わらない digest の更新は、tag を別の commit や image に付け替えたときに起きます。乗っ取られた action やイメージの公開でもこの形になるので、自動では merge しません。
 - GHCR・GCR のベースイメージは Renovate が公開日時を取得できず、7 日の猶予を置けないので、自動では merge しません。
