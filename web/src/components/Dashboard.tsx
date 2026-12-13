@@ -8,6 +8,8 @@ import { Notices, StatusPanel } from "@/components/StatusPanel";
 import { useAirStatus } from "@/components/useAirStatus";
 import { describeError } from "@/lib/terms";
 
+const REFRESHING = "状態を読み直しています";
+
 function ErrorMessage({ message }: { message: string }) {
   return (
     <p
@@ -109,9 +111,15 @@ export function Dashboard() {
           aria-disabled={loading || controls.busy || undefined}
           onClick={async () => {
             if (!(loading || controls.busy)) {
-              setAnnouncement("状態を読み直しています");
+              setAnnouncement(REFRESHING);
               const refreshed = await refresh();
-              setAnnouncement(refreshed ? "状態を読み直しました" : "状態を読み直せませんでした");
+              // 読み直しの途中で操作を送ると、読み上げは操作の進み具合に変わる。それを読み直しの結果で上書きしない。
+              setAnnouncement((current) => {
+                if (current !== REFRESHING) {
+                  return current;
+                }
+                return refreshed ? "状態を読み直しました" : "状態を読み直せませんでした";
+              });
             }
           }}
           type="button"

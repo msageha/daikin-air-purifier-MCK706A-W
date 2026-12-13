@@ -185,6 +185,7 @@ sequenceDiagram
 | --- | --- |
 | `build-image` | Docker イメージ daikin-mck706a-api:latest を build する |
 | `build:web` | web UI をビルドし、API が /static/ で配信する api/src/api/static に置く |
+| `check-docker-pins` | Dockerfile の node の image と pnpm の配布物が、mise.lock の node・pnpm と同じ版か検査する |
 | `clean` | キャッシュと coverage の生成物を削除する |
 | `dev:api` | API の開発サーバーを http://127.0.0.1:8000 で起動する。ソースを変えると自動で再起動する |
 | `dev:web` | web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。/api への要求は mise run dev:api のサーバーへ送る |

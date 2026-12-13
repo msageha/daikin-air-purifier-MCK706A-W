@@ -5,7 +5,8 @@ ARG PYTHON_VERSION=3.14
 FROM node:26.14.0-bookworm-slim AS web
 
 # web/pnpm-lock.yaml は pnpm 自体を検証しないので、配布物を sha256 で固定する。
-# バージョンと sha256 は mise.toml・mise.lock の pnpm と揃え、Renovate (renovate.json の regex manager) が一緒に更新する。
+# バージョンと sha256 は Renovate (renovate.json の regex manager) が更新し、node の image の tag とともに
+# mise.lock と揃っているかを mise run check-docker-pins が検査する。
 # ADD は arch ごとに URL と sha256 が違うので両方を置き、ビルドする arch の方を PATH に足す
 # (arch で選んだ stage から COPY する形は、hadolint が FROM・COPY --from の変数を検査できず失敗する)。
 # pnpm の配布物は、実行ファイルと、同じディレクトリに置く dist/ からなるので、ディレクトリごと置く。

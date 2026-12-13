@@ -130,20 +130,21 @@ Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依�
 
 更新 PR は月曜の朝 (Asia/Tokyo) に作られます。
 
-| 更新の種類                                                           | PR                   | merge                                            |
-| -------------------------------------------------------------------- | -------------------- | ------------------------------------------------ |
-| minor / patch / pin / digest                                         | 1 つの PR にまとめる | minor / patch は公開から 7 日後、CI が通れば自動 |
-| major                                                                | 個別の PR            | 人がレビューして merge                           |
-| `api/uv.lock`・`web/pnpm-lock.yaml` の再解決 (lock file maintenance) | 別の PR              | CI が通れば自動                                  |
+| 更新の種類                                                           | PR                                                     | merge                                            |
+| -------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
+| minor / patch / pin / digest                                         | 1 つの PR にまとめる                                   | minor / patch は公開から 7 日後、CI が通れば自動 |
+| major                                                                | 個別の PR                                              | 人がレビューして merge                           |
+| `mise.toml` と `Dockerfile` の node・pnpm                            | 他の依存と分けた 1 つの PR (major とそれ以外は別の PR) | 上の種類に従う                                   |
+| `api/uv.lock`・`web/pnpm-lock.yaml` の再解決 (lock file maintenance) | 別の PR                                                | CI が通れば自動                                  |
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
-| 変えるもの                               | 一緒に変えるもの                                                                                                     |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `mise.toml` の `[tools]`                 | `mise lock` で更新した `mise.lock` (古いと CI の `mise install --locked` が失敗する)                                 |
-| 実行する Python の版 (Renovate の対象外) | `api/.python-version` と `Dockerfile` の `ARG PYTHON_VERSION` を同じ値にする                                         |
-| 対応する Python の下限                   | `api/pyproject.toml` の `requires-python`                                                                            |
-| `mise.toml` の `node`・`pnpm`            | `Dockerfile` の node の image の tag と、pnpm の `ADD` の URL と sha256 (`mise.lock` の linux-x64・linux-arm64 の値) |
+| 変えるもの                               | 一緒に変えるもの                                                                                                                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mise.toml` の `[tools]`                 | `mise lock` で更新した `mise.lock` (古いと CI の `mise install --locked` が失敗する)                                                                                                          |
+| 実行する Python の版 (Renovate の対象外) | `api/.python-version` と `Dockerfile` の `ARG PYTHON_VERSION` を同じ値にする                                                                                                                  |
+| 対応する Python の下限                   | `api/pyproject.toml` の `requires-python`                                                                                                                                                     |
+| `mise.toml` の `node`・`pnpm`            | `Dockerfile` の node の image の tag と、pnpm の `ADD` の URL と sha256 (`mise.lock` の linux-x64・linux-arm64 の値)。食い違いは `docker-pins` hook (`mise run check-docker-pins`) が検出する |
 
 ## CI
 

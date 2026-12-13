@@ -34,6 +34,12 @@
       "groupSlug": "all-minor-patch"
     },
     {
+      "description": "node・pnpm は mise.toml と Dockerfile で別々に固定するので、両方の更新を manager を横断した PR にまとめる (major とそれ以外は別の PR)。両方が同じ版かは docker-pins hook が検査する",
+      "matchDepNames": ["node", "pnpm"],
+      "groupName": "node and pnpm",
+      "groupSlug": "node-pnpm"
+    },
+    {
       "description": "patch/minor は minimumReleaseAge (7日) 経過後、CI green を条件に自動マージする。merge は Renovate 自身が全 status check の成功を確認して行う (platformAutomerge: false)。GitHub の auto-merge は required status check の無いリポジトリでは CI 完了を待たずに merge するため使わない。major は供給網攻撃対策の猶予期間だけでは不十分なため対象外とし、人手レビューを必須とする",
       "matchUpdateTypes": ["patch", "minor"],
       "automerge": true,

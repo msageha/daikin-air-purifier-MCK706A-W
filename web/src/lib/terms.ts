@@ -23,6 +23,11 @@ export const COURSE_CHOICES: readonly Choice<Course>[] = [
   { value: "circulator", label: "サーキュレーター" },
 ];
 
+export function quotedCourseLabel(course: Course): string {
+  const label = COURSE_CHOICES.find((choice) => choice.value === course)?.label ?? course;
+  return `「${label}」`;
+}
+
 export const FAN_SPEED_CHOICES: readonly Choice<FanSpeed>[] = [
   { value: "quiet", label: "しずか" },
   { value: "low", label: "弱" },
@@ -67,6 +72,8 @@ export function describeError(error: unknown, operation: "read" | "write"): stri
         ? `本体から応答がありません。${checkScreen}`
         : "本体から応答がありません。本体の電源と Wi-Fi の接続を確かめてください。";
     default:
-      return "操作を受け付けられませんでした。画面を読み込み直してください。";
+      return operation === "write"
+        ? "操作を受け付けられませんでした。画面を読み込み直してください。"
+        : "状態を読み取れませんでした。画面を読み込み直してください。";
   }
 }
