@@ -34,11 +34,16 @@ type EntitySegment = Annotated[str, Field(pattern=r"^[A-Za-z0-9_]+$")]
 type HexValue = Annotated[str, Field(pattern=r"^([0-9a-fA-F]{2})+$")]
 
 
-class PowerRequest(BaseModel):
+class _RequestModel(BaseModel):
+    # 省ける項目 (書き込み先の humidify・course 等) の名前を誤ると、省いたときの既定の書き込み先へ黙って書き込むので、未知の項目は 422 にする。
+    model_config = ConfigDict(extra="forbid")
+
+
+class PowerRequest(_RequestModel):
     on: bool = Field(description="true で運転開始、false で停止", examples=[True])
 
 
-class HumidifyRequest(BaseModel):
+class HumidifyRequest(_RequestModel):
     on: bool = Field(
         description="true で加湿 + 空気清浄、false で空気清浄のみ", examples=[True]
     )
@@ -50,14 +55,14 @@ _HUMIDIFY_TARGET_DESCRIPTION = (
 )
 
 
-class CourseRequest(BaseModel):
+class CourseRequest(_RequestModel):
     course: Course = Field(description="設定するコース", examples=[Course.POLLEN])
     humidify: bool | None = Field(
         default=None, description=_HUMIDIFY_TARGET_DESCRIPTION, examples=[True]
     )
 
 
-class FanSpeedRequest(BaseModel):
+class FanSpeedRequest(_RequestModel):
     fan_speed: FanSpeed = Field(
         description="手動コースの風量", examples=[FanSpeed.TURBO]
     )
@@ -66,7 +71,7 @@ class FanSpeedRequest(BaseModel):
     )
 
 
-class HumiditySettingRequest(BaseModel):
+class HumiditySettingRequest(_RequestModel):
     humidity_setting: HumiditySetting = Field(
         description="加湿運転時の湿度設定", examples=[HumiditySetting.STANDARD]
     )
@@ -77,7 +82,7 @@ class HumiditySettingRequest(BaseModel):
     )
 
 
-class ReadRequest(BaseModel):
+class ReadRequest(_RequestModel):
     targets: list[DsiotAddress] = Field(
         min_length=1,
         description="読み取る dsiot アドレス",
@@ -85,9 +90,7 @@ class ReadRequest(BaseModel):
     )
 
 
-class WriteRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class WriteRequest(_RequestModel):
     to: ContainerAddress = Field(
         description="書き込み先のコンテナアドレス",
         examples=["/dsiot/edge/adr_0100.dgc_status"],
