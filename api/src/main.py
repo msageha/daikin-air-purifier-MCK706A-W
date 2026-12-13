@@ -2,9 +2,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
-from api import DaikinService, router
+from api import DaikinService, WebFiles, router
 from daikin import (
     DaikinClient,
     DaikinConnectionError,
@@ -56,6 +56,9 @@ async def daikin_error_handler(_: Request, exc: DaikinError) -> JSONResponse:
     return JSONResponse(status_code=502, content={"detail": str(exc), "rsc": exc.rsc})
 
 
+app.mount("/static", WebFiles())
+
+
 @app.get("/", include_in_schema=False)
-async def root() -> dict[str, str]:
-    return {"name": "daikin-mck706a-api", "docs": "/docs"}
+async def root() -> RedirectResponse:
+    return RedirectResponse("/static/")

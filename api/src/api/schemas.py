@@ -44,9 +44,16 @@ class HumidifyRequest(BaseModel):
     )
 
 
+_HUMIDIFY_TARGET_DESCRIPTION = (
+    "書き込む運転切替の側。true で加湿 + 空気清浄の側、false で空気清浄のみの側。"
+    "省くと、書き込む時点の運転切替の側"
+)
+
+
 class CourseRequest(BaseModel):
-    course: Course = Field(
-        description="現在の運転切替側に設定するコース", examples=[Course.POLLEN]
+    course: Course = Field(description="設定するコース", examples=[Course.POLLEN])
+    humidify: bool | None = Field(
+        default=None, description=_HUMIDIFY_TARGET_DESCRIPTION, examples=[True]
     )
 
 
@@ -54,12 +61,19 @@ class FanSpeedRequest(BaseModel):
     fan_speed: FanSpeed = Field(
         description="手動コースの風量", examples=[FanSpeed.TURBO]
     )
+    humidify: bool | None = Field(
+        default=None, description=_HUMIDIFY_TARGET_DESCRIPTION, examples=[True]
+    )
 
 
 class HumiditySettingRequest(BaseModel):
     humidity_setting: HumiditySetting = Field(
-        description="加湿側のコースに対する湿度設定",
-        examples=[HumiditySetting.STANDARD],
+        description="加湿運転時の湿度設定", examples=[HumiditySetting.STANDARD]
+    )
+    course: Course | None = Field(
+        default=None,
+        description="湿度設定を書き込むコース。省くと、書き込む時点の加湿 + 空気清浄の側のコース",
+        examples=[Course.POLLEN],
     )
 
 

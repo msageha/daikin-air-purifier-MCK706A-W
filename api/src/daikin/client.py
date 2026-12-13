@@ -56,6 +56,7 @@ HUMIDIFY_PATH = "e_1002/e_3001/p_3F"
 COURSE_PATHS = {False: "e_1002/e_3007/p_01", True: "e_1002/e_3007/p_03"}
 FAN_SPEED_PATHS = {False: "e_1002/e_3007/p_04", True: "e_1002/e_3007/p_06"}
 # 加湿運転時の湿度設定はコースごとに別プロパティ。smart / moist は自動なので本体に存在しない。
+AUTO_HUMIDITY_COURSES = frozenset({Course.SMART, Course.MOIST})
 HUMIDITY_SETTING_PATHS = {
     Course.SMART: "e_1002/e_3007/p_12",
     Course.MANUAL: "e_1002/e_3007/p_13",
@@ -273,51 +274,64 @@ class DaikinClient:
             pv=int_to_hex(code, length=1),
         )
 
-    def set_course(self, course: Course) -> dict[str, Any]:
+    def set_course(
+        self, course: Course, *, humidify: bool | None = None
+    ) -> dict[str, Any]:
         """
-        現在の運転切替側のコースを変える。
+        humidify が示す運転切替の側 (None なら現在の運転切替の側) のコースを変える。
 
         Raises:
-            DaikinUnsupportedError: 現在の運転切替では選べないコース (空気清浄のみのときの moist 等)。
+            DaikinUnsupportedError: その運転切替では選べないコース (空気清浄のみの側の moist 等)。
         """
         status = self._read_trees(ADDR_STATUS)[0]
-        path = COURSE_PATHS[_current_humidify(status)]
+        path = COURSE_PATHS[_target_humidify(status, humidify=humidify)]
         code = COURSE_CODES[course]
         _require_supported(status, path=path, code=code, what=f"course {course}")
         return self.write(
             ADDR_STATUS, entity_path=path.split("/"), pv=int_to_hex(code, length=2)
         )
 
-    def set_fan_speed(self, speed: FanSpeed) -> dict[str, Any]:
+    def set_fan_speed(
+        self, speed: FanSpeed, *, humidify: bool | None = None
+    ) -> dict[str, Any]:
         """
-        現在の運転切替側の手動風量を変える。コースが manual でないと運転には反映されない。
+        humidify が示す運転切替の側 (None なら現在の運転切替の側) の手動風量を変える。
+        コースが manual でないと運転には反映されない。
 
         Raises:
             DaikinUnsupportedError: 本体が対応しない風量。
         """
         status = self._read_trees(ADDR_STATUS)[0]
-        path = FAN_SPEED_PATHS[_current_humidify(status)]
+        path = FAN_SPEED_PATHS[_target_humidify(status, humidify=humidify)]
         code = FAN_SPEED_CODES[speed]
         _require_supported(status, path=path, code=code, what=f"fan speed {speed}")
         return self.write(
             ADDR_STATUS, entity_path=path.split("/"), pv=int_to_hex(code, length=1)
         )
 
-    def set_humidity_setting(self, setting: HumiditySetting) -> dict[str, Any]:
+    def set_humidity_setting(
+        self, setting: HumiditySetting, *, course: Course | None = None
+    ) -> dict[str, Any]:
         """
-        加湿側 (p_03) のコースに対する湿度設定を変える。humidify が false でも書ける。
+        course (None なら加湿側 (p_03) のコース) に対する湿度設定を変える。humidify が false でも書ける。
 
         Raises:
-            DaikinUnsupportedError: そのコースの湿度が自動 (smart / moist) か、本体が対応しない設定値。
+            DaikinUnsupportedError: そのコースの湿度が自動 (smart / moist) か、本体が対応しないコースか設定値。
         """
         status = self._read_trees(ADDR_STATUS)[0]
-        course = status.decode(COURSE_PATHS[True], decoder=_hex_to_course)
+        if course is None:
+            course = status.decode(COURSE_PATHS[True], decoder=_hex_to_course)
         if course is None:
             raise DaikinError("Unit did not report the humidify-side course")
         path = HUMIDITY_SETTING_PATHS[course]
         if path not in status.leaves:
+            reason = (
+                "is automatic"
+                if course in AUTO_HUMIDITY_COURSES
+                else "is not supported by this unit"
+            )
             raise DaikinUnsupportedError(
-                f"humidity setting is automatic for course {course}"
+                f"humidity setting for course {course} {reason}"
             )
         code = HUMIDITY_SETTING_CODES[setting]
         _require_supported(
@@ -339,10 +353,13 @@ def _parse_finite_float(text: str) -> float:
     return value
 
 
-def _current_humidify(status: PropertyTree) -> bool:
-    if (humidify := status.decode(HUMIDIFY_PATH, decoder=_hex_to_humidify)) is None:
+def _target_humidify(status: PropertyTree, *, humidify: bool | None) -> bool:
+    """書き込む運転切替の側。指定が無ければ、本体の現在の運転切替。"""
+    if humidify is not None:
+        return humidify
+    if (current := status.decode(HUMIDIFY_PATH, decoder=_hex_to_humidify)) is None:
         raise DaikinError("Unit did not report the operation changeover")
-    return humidify
+    return current
 
 
 def _raise_for_rsc(resp: dict[str, Any], *, what: str) -> None:

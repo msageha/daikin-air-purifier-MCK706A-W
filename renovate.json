@@ -34,13 +34,19 @@
       "groupSlug": "all-minor-patch"
     },
     {
+      "description": "node・pnpm は mise.toml と Dockerfile で別々に固定するので、両方の更新を manager を横断した PR にまとめる (major とそれ以外は別の PR)。両方が同じ版かは docker-pins hook が検査する",
+      "matchDepNames": ["node", "pnpm"],
+      "groupName": "node and pnpm",
+      "groupSlug": "node-pnpm"
+    },
+    {
       "description": "patch/minor は minimumReleaseAge (7日) 経過後、CI green を条件に自動マージする。merge は Renovate 自身が全 status check の成功を確認して行う (platformAutomerge: false)。GitHub の auto-merge は required status check の無いリポジトリでは CI 完了を待たずに merge するため使わない。major は供給網攻撃対策の猶予期間だけでは不十分なため対象外とし、人手レビューを必須とする",
       "matchUpdateTypes": ["patch", "minor"],
       "automerge": true,
       "automergeType": "pr"
     },
     {
-      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は api/pyproject.toml の exclude-newer で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
+      "description": "lock file maintenance には release timestamp が無く、minimumReleaseAge の判定が常に pending になる。7 日の制約は api/pyproject.toml の exclude-newer と web/pnpm-workspace.yaml の minimumReleaseAge で守る (mise の lock file maintenance は無効にしている)。CI が green なら自動 merge する",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "minimumReleaseAge": null,
       "automerge": true,
@@ -48,6 +54,18 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Dockerfile の ADD が取る pnpm の release asset の、URL のバージョンと sha256 を更新する (tag は v prefix 付きなので currentValue に含めて照合する)",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64})\\s*\\\\\\s*https://github\\.com/pnpm/pnpm/releases/download/(?<currentValue>v\\d+\\.\\d+\\.\\d+)/"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "packageNameTemplate": "pnpm/pnpm",
+      "depNameTemplate": "pnpm",
+      "versioningTemplate": "semver"
+    },
     {
       "customType": "regex",
       "description": "dprint.json の公式プラグイン (dprint/dprint-plugin-*) の WASM URL を更新する。@ 以降の sha256 checksum は github-release-attachments datasource が release asset (plugin.wasm) の実ハッシュ照合で追従させる",
