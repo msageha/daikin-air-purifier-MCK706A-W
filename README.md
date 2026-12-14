@@ -277,12 +277,6 @@ Docker イメージを build し、read-only・capability なしで起動して 
 
 キャッシュと coverage の生成物を削除する
 
-## `commitlint`
-
-- **Usage:** `commitlint`
-
-commit message を Conventional Commits で検査する。commit-msg の hook が message のファイルを --edit &lt;file> で渡して実行する
-
 ## `dev`
 
 - **Usage:** `dev`
@@ -301,7 +295,7 @@ web UI の開発サーバーを http://127.0.0.1:4321/static/ で起動する。
 
 - **Usage:** `docs`
 
-README.md のタスク一覧を、mise.toml のタスクの定義から生成し直す。mise.toml か README.md を commit するときは hook が自動で実行する
+README.md のタスク一覧を mise.toml から生成し直す
 
 ## `format`
 
@@ -349,7 +343,7 @@ API の OpenAPI から、web UI が API を呼ぶ関数と型 (web/src/api/gener
 
 - **Usage:** `pre-commit`
 
-commit 時の hook を、no-commit-to-branch を除いて git が追跡する全ファイルに実行する (CI の prek job の Run prek step と同じ検査)。整形する hook はファイルを書き換える
+全ファイルに pre-commit の hook を実行する (CI の prek job のうち online の検査を除く部分)
 
 ## `run-image`
 
@@ -364,11 +358,5 @@ Docker イメージを build し、root filesystem を read-only にして capab
 - **Usage:** `test`
 
 API のテストを並列に実行し、coverage を表示する。実機には接続しない
-
-## `zizmor`
-
-- **Usage:** `zizmor`
-
-GitHub Actions の workflow と .pre-commit-config.yaml を zizmor で監査する。online audit には ZIZMOR_GITHUB_TOKEN が要る
 <!-- /mise-tasks -->
 <!-- dprint-ignore-end -->
