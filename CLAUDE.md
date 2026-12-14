@@ -32,7 +32,7 @@ Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mi
   - jactionlint・zizmor: 除外を効かせない (`--no-ignores`) ので、指摘は workflow を直して解消する。
 - `src/` の下は `api` (FastAPI 層)・`daikin` (本体の API のクライアント)・`main.py`・`settings.py` をトップレベルの名前で import する (`src.` は付けない)。層の依存は `pyproject.toml` の `[tool.importlinter]` が検査する。`api` → `daikin` の向きにだけ依存し、`daikin` は `main`・`settings` を、`api` は `main` を import しない。fastapi・starlette は `api` (と検査の外の `main`)、requests は `daikin.client` だけが直接 import でき、`api`・`daikin` は pydantic_settings を import しない。`api`・`daikin` の直下にモジュールを足したら、`exhaustive = true` の契約の `layers` にも足す。
 - `.gitignore` はホワイトリスト方式。新しいファイルを追跡するときは対応する `!` の行を追記する。
-- ツールは `mise.toml` に exact version で pin し、変更したら `mise lock` で `mise.lock` を追従させる。`Dockerfile` の Web UI の stage は node・pnpm を `mise.lock` から入れるので、版は `mise.toml` だけで決まる。Python の依存は `pyproject.toml` と `uv.lock` で固定し、`uv run --locked` で実行する。Python 本体の minor は `.python-version` で固定し、Renovate の対象外。
+- ツールは `mise.toml` に exact version で pin し、変更したら `mise lock` で `mise.lock` を追従させる。`Dockerfile` は node・pnpm・uv を `mise.lock` から入れるので、版は `mise.toml` だけで決まる。Python の依存は `pyproject.toml` と `uv.lock` で固定し、`uv run --locked` で実行する。Python 本体の minor は `.python-version` で固定し、Renovate の対象外。
 - Web UI の依存は `web/package.json` と `web/pnpm-lock.yaml`、commitlint の依存は `tools/commitlint/package.json` と `tools/commitlint/pnpm-lock.yaml` で固定し、それぞれの `pnpm-workspace.yaml` の `minimumReleaseAge` で公開から 7 日未満の版を入れない。
 - workflow の `uses:` は commit SHA で固定し、バージョンをコメントで併記する。
 - コメント・ドキュメントは日本語で書き、技術用語・識別子は原語のまま使う。例外メッセージ・ログは英語。
