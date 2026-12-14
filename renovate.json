@@ -127,12 +127,12 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "workflow の GitHub-hosted runner (runs-on と matrix の runner の ubuntu-<版> と ubuntu-<版>-arm) を、x64 と arm64 で同じ版にそろえて更新する。版は arm64 の runner の release から選ぶ。arm64 の runner は x64 より後に GA になることがあり、x64 だけが先に上がるのを防ぐため。-arm は置き換えの対象 (currentValue) に含めず残す",
+      "description": "workflow の GitHub-hosted runner (runs-on と matrix の runner の ubuntu-<版> と ubuntu-<版>-arm) を、x64 と arm64 で同じ版にそろえて更新する。arm64 の runner は x64 より後に GA になることがあるので、版は arm64 の runner の release から選ぶ",
       "managerFilePatterns": [
         "/^\\.github/workflows/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
-        "(?:runs-on|runner): ubuntu-(?<currentValue>\\d+\\.\\d+)"
+        "\\s(?:runs-on|runner): ubuntu-(?<currentValue>\\d+\\.\\d+)(?:-arm)?\\s"
       ],
       "depNameTemplate": "ubuntu",
       "datasourceTemplate": "github-runners",

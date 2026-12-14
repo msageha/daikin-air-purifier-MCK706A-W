@@ -164,11 +164,13 @@ Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依�
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
-| 変えるもの                                   | 一緒に変えるもの                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------ |
-| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いか無いと、CI のツールの導入が失敗する) |
-| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                 |
-| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                      |
+| 変えるもの                                   | 一緒に変えるもの                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いか無いと、CI のツールの導入が失敗する)                           |
+| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                                           |
+| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                                                |
+| mise 本体の版                                | `Dockerfile` の `jdxcode/mise` の tag と digest と、`ci.yaml` の全 job の `jdx/mise-action` の `version` |
+| `ci.yaml` の runner の版                     | `ci.yaml` の全 job の runner (x64 と `-arm`)                                                             |
 
 ## CI
 
@@ -181,7 +183,7 @@ Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依�
 | `verify`                         | `mise run test`                                                                                                                                                 |
 | `image (amd64)`・`image (arm64)` | `mise run check-image` (image を build し、read-only・capability なしで起動して `/api/health` と web UI の応答を確かめる)                                       |
 
-CI は mise を `MISE_LOCKED=1` で動かすので、mise がツールを入れるとき、runner のプラットフォームの URL と checksum が `mise.lock` に無ければ (`mise.lock` を消した場合も含めて) 失敗します。CI が使う mise 本体の版は、各 job の `jdx/mise-action` の `version` で固定します (全 job で同じ版にする。Renovate が更新する)。
+CI は mise を `MISE_LOCKED=1` で動かすので、mise がツールを入れるとき、runner のプラットフォームの URL と checksum が `mise.lock` に無ければ (`mise.lock` を消した場合も含めて) 失敗します。CI が使う mise 本体の版は、各 job の `jdx/mise-action` の `version` で固定します (全 job と `Dockerfile` の `jdxcode/mise` の image で同じ版にする。Renovate が揃えて更新する)。
 
 ## GitHub リポジトリ設定
 
