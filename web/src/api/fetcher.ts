@@ -35,6 +35,9 @@ export async function fetcher<T>(url: string, init: RequestInit): Promise<T> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const controller = new AbortController();
   for (const source of signal === undefined ? [timeout] : [signal, timeout]) {
+    if (source.aborted) {
+      controller.abort(source.reason);
+    }
     source.addEventListener("abort", () => controller.abort(source.reason), { once: true });
   }
   try {

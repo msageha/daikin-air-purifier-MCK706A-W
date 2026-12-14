@@ -4,26 +4,26 @@
 import {
   type AirStatus,
   type Course,
-  courseApiCoursePost,
   type FanSpeed,
-  fanSpeedApiFanSpeedPost,
+  getStatus,
   type HumiditySetting,
-  humidifyApiHumidifyPost,
-  humiditySettingApiHumiditySettingPost,
-  powerApiPowerPost,
-  statusApiStatusGet,
+  postCourse,
+  postFanSpeed,
+  postHumidify,
+  postHumiditySetting,
+  postPower,
 } from "./generated";
 
 export function fetchStatus(signal: AbortSignal): Promise<AirStatus> {
-  return statusApiStatusGet({ signal });
+  return getStatus({ signal });
 }
 
 export async function setPower(on: boolean): Promise<void> {
-  await powerApiPowerPost({ on });
+  await postPower({ on });
 }
 
 export async function setHumidify(on: boolean): Promise<void> {
-  await humidifyApiHumidifyPost({ on });
+  await postHumidify({ on });
 }
 
 /**
@@ -35,19 +35,19 @@ export async function setCourse(
   course: Course,
   { humidify }: { humidify: boolean },
 ): Promise<void> {
-  await courseApiCoursePost({ course, humidify });
+  await postCourse({ course, humidify });
 }
 
 export async function setFanSpeed(
   fanSpeed: FanSpeed,
   { humidify }: { humidify: boolean },
 ): Promise<void> {
-  await fanSpeedApiFanSpeedPost({ fan_speed: fanSpeed, humidify });
+  await postFanSpeed({ fan_speed: fanSpeed, humidify });
 }
 
 export async function setHumiditySetting(
   humiditySetting: HumiditySetting,
   { course }: { course: Course },
 ): Promise<void> {
-  await humiditySettingApiHumiditySettingPost({ humidity_setting: humiditySetting, course });
+  await postHumiditySetting({ humidity_setting: humiditySetting, course });
 }
