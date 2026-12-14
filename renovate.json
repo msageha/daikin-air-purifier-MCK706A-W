@@ -146,7 +146,7 @@
         "/^\\.github/workflows/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
-        "\\n\\s+MISE_VERSION: (?<currentValue>\\S+)"
+        "\\n\\s+MISE_VERSION: [\"']?(?<currentValue>[^\"'\\s]+)"
       ],
       "depNameTemplate": "jdxcode/mise",
       "datasourceTemplate": "docker",
