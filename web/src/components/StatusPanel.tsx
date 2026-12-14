@@ -1,4 +1,4 @@
-import type { AirStatus } from "@/api/client";
+import type { AirStatus } from "@/api/generated";
 
 /** 本体が値を返さなかった項目の表示。 */
 const MISSING = "—";

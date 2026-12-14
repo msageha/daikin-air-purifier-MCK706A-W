@@ -1,4 +1,5 @@
-import { ApiError, type Course, type FanSpeed, type HumiditySetting } from "@/api/client";
+import { ApiError } from "@/api/fetcher";
+import type { Course, FanSpeed, HumiditySetting } from "@/api/generated";
 
 const HTTP_CONFLICT = 409;
 const HTTP_BAD_GATEWAY = 502;

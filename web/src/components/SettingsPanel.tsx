@@ -1,12 +1,5 @@
-import {
-  type AirStatus,
-  type Course,
-  type FanSpeed,
-  type HumiditySetting,
-  setCourse,
-  setFanSpeed,
-  setHumiditySetting,
-} from "@/api/client";
+import { setCourse, setFanSpeed, setHumiditySetting } from "@/api/client";
+import type { AirStatus, Course, FanSpeed, HumiditySetting } from "@/api/generated";
 import type { Controls } from "@/components/controls";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import {
