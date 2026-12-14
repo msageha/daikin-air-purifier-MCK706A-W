@@ -41,6 +41,8 @@ from daikin.protocol import (
     hex_to_bool,
     hex_to_int,
     hex_to_temp,
+    hex_to_uint8,
+    hex_to_uint24,
     int_to_bool,
     int_to_hex,
     is_json_object,
@@ -227,13 +229,13 @@ class DaikinClient:
             fan_speed=fan_speed,
             humidity_setting=humidity_setting,
             temperature_c=status.decode(TEMPERATURE_PATH, decoder=hex_to_temp),
-            humidity_pct=status.decode(HUMIDITY_PATH, decoder=_hex_to_uint8),
-            pm25_level=status.decode(PM25_LEVEL_PATH, decoder=_hex_to_uint8),
-            dust_level=status.decode(DUST_LEVEL_PATH, decoder=_hex_to_uint8),
-            odor_level=status.decode(ODOR_LEVEL_PATH, decoder=_hex_to_uint8),
-            pm25_raw=status.decode(PM25_RAW_PATH, decoder=_hex_to_uint24),
-            dust_raw=status.decode(DUST_RAW_PATH, decoder=_hex_to_uint24),
-            odor_raw=status.decode(ODOR_RAW_PATH, decoder=_hex_to_uint24),
+            humidity_pct=status.decode(HUMIDITY_PATH, decoder=hex_to_uint8),
+            pm25_level=status.decode(PM25_LEVEL_PATH, decoder=hex_to_uint8),
+            dust_level=status.decode(DUST_LEVEL_PATH, decoder=hex_to_uint8),
+            odor_level=status.decode(ODOR_LEVEL_PATH, decoder=hex_to_uint8),
+            pm25_raw=status.decode(PM25_RAW_PATH, decoder=hex_to_uint24),
+            dust_raw=status.decode(DUST_RAW_PATH, decoder=hex_to_uint24),
+            odor_raw=status.decode(ODOR_RAW_PATH, decoder=hex_to_uint24),
             water_supply_sign=status.decode(
                 WATER_SUPPLY_SIGN_PATH, decoder=hex_to_bool
             ),
@@ -484,14 +486,6 @@ def _require_supported(tree: PropertyTree, *, path: str, code: int, what: str) -
         raise DaikinUnsupportedError(
             f"{what} is not supported by this unit (md.mx={mask})"
         )
-
-
-def _hex_to_uint8(value: str) -> int:
-    return hex_to_int(value, length=1)
-
-
-def _hex_to_uint24(value: str) -> int:
-    return hex_to_int(value, length=3)
 
 
 def _hex_to_humidify(value: str) -> bool:

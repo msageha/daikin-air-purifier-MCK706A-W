@@ -103,14 +103,14 @@ class DeviceInfo(_ResponseModel):
 
 
 class CourseValues(_ResponseModel):
-    """運転切替の側ごとのコース。本体が返さなかった (または読めない) 側は None。"""
+    """運転切替の側ごとのコース。本体が返さなかった (または解釈できない) 側は None。"""
 
     purify: Course | None = Field(description="空気清浄のみの側のコース")
     humidify: Course | None = Field(description="加湿 + 空気清浄の側のコース")
 
 
 class FanSpeedValues(_ResponseModel):
-    """運転切替の側ごとの手動風量。本体が返さなかった (または読めない) 側は None。"""
+    """運転切替の側ごとの手動風量。本体が返さなかった (または解釈できない) 側は None。"""
 
     purify: FanSpeed | None = Field(description="空気清浄のみの側の風量")
     humidify: FanSpeed | None = Field(description="加湿 + 空気清浄の側の風量")
@@ -118,17 +118,16 @@ class FanSpeedValues(_ResponseModel):
 
 class SettingValues(_ResponseModel):
     """
-    書き込み API の書き込み先ごとに保存されている設定値。形は SettingChoices と同じ。
+    書き込み先 (運転切替の側・コース) ごとに本体が保存しているコース・風量・湿度設定。形は choices と同じ。
 
-    状態の補足なので、ここにだけ使う値が読めなければ None にし、状態の読み取りを失敗させない。
-    AirStatus の course・fan_speed・humidity_setting を決める値 (今の運転切替の側のコース・風量と、
-    運転切替によらず加湿側のコースとその湿度設定) が読めなければ、読み取りが失敗する。
+    本体が返さなかった値は None。本体が返した値を解釈できないときは、course・fan_speed・humidity_setting を決める値
+    (今の運転切替の側のコース・風量と、運転切替によらず加湿側のコースとその湿度設定) なら状態の読み取りが失敗し、それ以外なら None になる。
     """
 
     courses: CourseValues
     fan_speeds: FanSpeedValues
     humidity_settings: dict[Course, HumiditySetting | None] = Field(
-        description="湿度設定を持つコースごとの湿度設定 (読めないコースは None)。ここに無いコースは湿度設定を持たない",
+        description="湿度設定を持つコースごとの湿度設定 (本体が返さなかったか解釈できないコースは None)。ここに無いコースは湿度設定を持たない",
     )
 
 

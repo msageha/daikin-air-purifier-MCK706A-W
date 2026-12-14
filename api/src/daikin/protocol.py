@@ -28,6 +28,14 @@ def hex_to_int(value: str, *, length: int, signed: bool = False) -> int:
     return int.from_bytes(data, "little", signed=signed)
 
 
+def hex_to_uint8(value: str) -> int:
+    return hex_to_int(value, length=1)
+
+
+def hex_to_uint24(value: str) -> int:
+    return hex_to_int(value, length=3)
+
+
 def hex_to_bool(value: str) -> bool:
     """1 バイトのフラグを bool にする。"""
     return hex_to_int(value, length=1) != 0
