@@ -23,7 +23,7 @@ api/
       service.py   本体への通信を 1 件ずつ順に実行し、同時に来た同じ読み取りを 1 回にまとめる
       web.py       web UI のビルド結果 (static/) の配信
     settings.py  環境変数の読み込み
-    main.py      FastAPI アプリと、例外から HTTP status への対応
+    main.py      FastAPI アプリ、セキュリティヘッダの middleware、例外から HTTP status への対応
   tests/         機能ごとの e2e テスト (API サーバーを起動し、fake の空気清浄機につなぐ)
 web/             web UI (Astro + React + Tailwind CSS)。静的ファイルにビルドする
   src/
