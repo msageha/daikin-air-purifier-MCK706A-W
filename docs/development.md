@@ -49,7 +49,7 @@ flowchart TB
     api --> daikin
 ```
 
-`api` から `daikin` への向きと各パッケージの中の層の向き (上の層は間の層を飛ばして下の層を import してもよい)、`daikin` が `main`・`settings` を、`api` が `main` を import しないこと、fastapi を直接 import できるのは `api`、requests は `daikin.client` だけで、`api`・`daikin` が pydantic_settings を import しないことは、`mise run lint` が `api/pyproject.toml` の `[tool.importlinter]` に従って検査します。`main.py` と `settings.py` 自身の import は検査されません。`api`・`daikin` の直下にモジュールを足したら、`[tool.importlinter]` の `exhaustive = true` の契約の `layers` にも足します (足さないと検査が失敗する)。
+`api` から `daikin` への向きと各パッケージの中の層の向き (上の層は間の層を飛ばして下の層を import してもよい)、`daikin` が `main`・`settings` を、`api` が `main` を import しないこと、fastapi・starlette を直接 import できるのは `api`、requests は `daikin.client` だけで、`api`・`daikin` が pydantic_settings を import しないことは、`mise run lint` が `api/pyproject.toml` の `[tool.importlinter]` に従って検査します。`main.py` と `settings.py` 自身の import は検査されません。`api`・`daikin` の直下にモジュールを足したら、`[tool.importlinter]` の `exhaustive = true` の契約の `layers` にも足します (足さないと検査が失敗する)。
 
 ### web UI
 
@@ -147,20 +147,20 @@ ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise run zizmor
 
 ## 依存の更新
 
-Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock` (Docker の build も node・pnpm を `mise.lock` から入れる)、`Dockerfile` のベースイメージ、hook の `rev`、`tools/commitlint` の依存と lockfile、workflow の `uses:` の commit SHA と `jdx/mise-action` の mise の `version`、`dprint.json` の plugin を更新します。
+Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock` (Docker の build も node・pnpm を `mise.lock` から入れる)、`Dockerfile` のベースイメージ、`tools/commitlint` の依存と lockfile、workflow の `uses:` の commit SHA と `jdx/mise-action` の mise の `version`、`dprint.json` の plugin を更新します。
 
-更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は PR を作った回の次の実行で merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られ、種類によらず人がレビューして merge します)。
+更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は CI の結果を PR を作った回より後の実行で確かめて merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られ、種類によらず人がレビューして merge します)。
 
-| 更新の種類                                                                                                        | PR                                                 | merge                            |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
-| minor / patch (node・pnpm と Docker Hub のイメージを含み、下の行を除く)                                           | 1 つの PR にまとめる                               | 公開から 7 日後、CI が通れば自動 |
-| 版の変わらない digest・pin と、GHCR・GCR のベースイメージ・workflow の action・hook・jactionlint の minor / patch | 別の 1 つの PR にまとめる                          | 人がレビューして merge           |
-| major                                                                                                             | 個別の PR (同じ monorepo のパッケージは 1 つの PR) | 人がレビューして merge           |
-| `api/uv.lock` と、web と `tools/commitlint` の `pnpm-lock.yaml` の再解決 (lock file maintenance)                  | 別の PR                                            | CI が通れば自動                  |
+| 更新の種類                                                                                                  | PR                                                 | merge                            |
+| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
+| minor / patch (node・pnpm と Docker Hub のイメージを含み、下の行を除く)                                     | 1 つの PR にまとめる                               | 公開から 7 日後、CI が通れば自動 |
+| 版の変わらない digest・pin と、GHCR・GCR のベースイメージ・workflow の action・jactionlint の minor / patch | 別の 1 つの PR にまとめる                          | 人がレビューして merge           |
+| major                                                                                                       | 個別の PR (同じ monorepo のパッケージは 1 つの PR) | 人がレビューして merge           |
+| `api/uv.lock` と、web と `tools/commitlint` の `pnpm-lock.yaml` の再解決 (lock file maintenance)            | 別の PR                                            | CI が通れば自動                  |
 
 - 版の変わらない digest の更新は、tag を別の commit や image に付け替えたときに起きます。乗っ取られた action やイメージの公開でもこの形になるので、自動では merge しません。
 - GHCR・GCR のベースイメージは Renovate が公開日時を取得できず、7 日の猶予を置けないので、自動では merge しません。
-- workflow の action、pre-commit の hook、mise の aqua backend のツール (jactionlint) は、Renovate が GitHub の tag で版を判定し、release も annotated tag も無い tag では tag が指す commit の日時を公開日時とみなします。古い commit に後から付けた tag は 7 日の猶予を満たしたとみなされるので、版の更新も自動では merge しません。
+- workflow の action と mise の aqua backend のツール (jactionlint) は、Renovate が GitHub の tag で版を判定し、release も annotated tag も無い tag では tag が指す commit の日時を公開日時とみなします。古い commit に後から付けた tag は 7 日の猶予を満たしたとみなされるので、版の更新も自動では merge しません。
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
