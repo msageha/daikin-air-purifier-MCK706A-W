@@ -147,28 +147,30 @@ ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise run zizmor
 
 ## 依存の更新
 
-Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock` (Docker の build も node・pnpm を `mise.lock` から入れる)、`Dockerfile` のベースイメージ、`tools/commitlint` の依存と lockfile、workflow の `uses:` の commit SHA と `jdx/mise-action` の mise の `version`、`dprint.json` の plugin を更新します。
+Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依存と `web/pnpm-lock.yaml`、`mise.toml` のツールと `mise.lock` (Docker の build も node・pnpm・uv を `mise.lock` から入れる)、`Dockerfile` のベースイメージ、`tools/commitlint` の依存と lockfile、workflow の `uses:` の commit SHA と runner と `jdx/mise-action` の mise の `version` (`Dockerfile` の `jdxcode/mise` の image と同じ版にする)、`dprint.json` の plugin を更新します。
 
 更新 PR は月曜の朝 (Asia/Tokyo) に作られます。Renovate は CI の結果を PR を作った回より後の実行で確かめて merge するので、自動で merge する PR はこの時間帯の外でも更新・merge し、人がレビューする PR への追加の更新はこの時間帯にだけ行います (脆弱性の alert による更新は、曜日と 7 日の猶予を待たずに作られ、種類によらず人がレビューして merge します)。
 
-| 更新の種類                                                                                                  | PR                                                 | merge                            |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
-| minor / patch (node・pnpm と Docker Hub のイメージを含み、下の行を除く)                                     | 1 つの PR にまとめる                               | 公開から 7 日後、CI が通れば自動 |
-| 版の変わらない digest・pin と、GHCR・GCR のベースイメージ・workflow の action・jactionlint の minor / patch | 別の 1 つの PR にまとめる                          | 人がレビューして merge           |
-| major                                                                                                       | 個別の PR (同じ monorepo のパッケージは 1 つの PR) | 人がレビューして merge           |
-| `api/uv.lock` と、web と `tools/commitlint` の `pnpm-lock.yaml` の再解決 (lock file maintenance)            | 別の PR                                            | CI が通れば自動                  |
+| 更新の種類                                                                                            | PR                                                 | merge                            |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
+| minor / patch (node・pnpm と Docker Hub のイメージを含み、下の行を除く)                               | 1 つの PR にまとめる                               | 公開から 7 日後、CI が通れば自動 |
+| 版の変わらない digest・pin と、GCR のベースイメージ・workflow の action・jactionlint の minor / patch | 別の 1 つの PR にまとめる                          | 人がレビューして merge           |
+| major                                                                                                 | 個別の PR (同じ monorepo のパッケージは 1 つの PR) | 人がレビューして merge           |
+| `api/uv.lock` と、web と `tools/commitlint` の `pnpm-lock.yaml` の再解決 (lock file maintenance)      | 別の PR                                            | CI が通れば自動                  |
 
 - 版の変わらない digest の更新は、tag を別の commit や image に付け替えたときに起きます。乗っ取られた action やイメージの公開でもこの形になるので、自動では merge しません。
-- GHCR・GCR のベースイメージは Renovate が公開日時を取得できず、7 日の猶予を置けないので、自動では merge しません。
+- GCR のベースイメージ (distroless) は Renovate が公開日時を取得できず、7 日の猶予を置けないので、自動では merge しません。
 - workflow の action と mise の aqua backend のツール (jactionlint) は、Renovate が GitHub の tag で版を判定し、release も annotated tag も無い tag では tag が指す commit の日時を公開日時とみなします。古い commit に後から付けた tag は 7 日の猶予を満たしたとみなされるので、版の更新も自動では merge しません。
 
 手で変えるときは、次のファイルを同じ commit で揃えます。
 
-| 変えるもの                                   | 一緒に変えるもの                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------ |
-| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いか無いと、CI のツールの導入が失敗する) |
-| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                 |
-| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                      |
+| 変えるもの                                   | 一緒に変えるもの                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `mise.toml` の `[tools]`                     | `mise lock` で更新した `mise.lock` (古いか無いと、CI のツールの導入が失敗する)                           |
+| 実行する Python の minor (Renovate の対象外) | `api/.python-version` (手元・CI・Docker の build の uv が読む)                                           |
+| 対応する Python の下限                       | `api/pyproject.toml` の `requires-python`                                                                |
+| mise 本体の版                                | `Dockerfile` の `jdxcode/mise` の tag と digest と、`ci.yaml` の全 job の `jdx/mise-action` の `version` |
+| `ci.yaml` の runner の版                     | `ci.yaml` の全 job の runner (x64 と `-arm`)                                                             |
 
 ## CI
 
@@ -181,7 +183,7 @@ Renovate (`renovate.json`) が、Python の依存と `api/uv.lock`、web の依�
 | `verify`                         | `mise run test`                                                                                                                                                 |
 | `image (amd64)`・`image (arm64)` | `mise run check-image` (image を build し、read-only・capability なしで起動して `/api/health` と web UI の応答を確かめる)                                       |
 
-CI は mise を `MISE_LOCKED=1` で動かすので、mise がツールを入れるとき、runner のプラットフォームの URL と checksum が `mise.lock` に無ければ (`mise.lock` を消した場合も含めて) 失敗します。CI が使う mise 本体の版は、各 job の `jdx/mise-action` の `version` で固定します (全 job で同じ版にする。Renovate が更新する)。
+CI は mise を `MISE_LOCKED=1` で動かすので、mise がツールを入れるとき、runner のプラットフォームの URL と checksum が `mise.lock` に無ければ (`mise.lock` を消した場合も含めて) 失敗します。CI が使う mise 本体の版は、各 job の `jdx/mise-action` の `version` で固定します (全 job と `Dockerfile` の `jdxcode/mise` の image で同じ版にする。Renovate が揃えて更新する)。
 
 ## GitHub リポジトリ設定
 
