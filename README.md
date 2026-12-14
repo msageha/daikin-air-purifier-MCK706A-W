@@ -78,6 +78,17 @@ curl http://127.0.0.1:8000/api/status
   "deodorizing_filter_off_sign": false,
   "streamer_maintenance_sign": false,
   "error_code": "00-00",
+  "settings": {
+    "courses": { "purify": "smart", "humidify": "smart" },
+    "fan_speeds": { "purify": "quiet", "humidify": "quiet" },
+    "humidity_settings": {
+      "manual": "standard",
+      "auto_fan": "standard",
+      "econo": "standard",
+      "pollen": "standard",
+      "circulator": "standard"
+    }
+  },
   "choices": {
     "courses": {
       "purify": [
@@ -125,6 +136,7 @@ curl http://127.0.0.1:8000/api/status
 | `*_sign`                               | お手入れのサイン (タンクが空・脱臭フィルター外れ・ストリーマのお手入れ)                            |
 | `filter_drying`                        | 加湿フィルターの乾燥運転中か                                                                       |
 | `error_code`                           | エラーコード。`00-00` が正常                                                                       |
+| `settings`                             | 書き込み先 (運転の側・コース) ごとの今のコース・風量・湿度設定 ([指定できる値](#指定できる値))     |
 | `choices`                              | 本体が受け付けるコース・風量・湿度設定 ([指定できる値](#指定できる値))                             |
 
 本体が値を返さなかったフィールドは `null` になります。
@@ -136,7 +148,7 @@ curl -X POST http://127.0.0.1:8000/api/power -H 'Content-Type: application/json'
 curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json' -d '{"course": "pollen"}'
 ```
 
-操作の要求がこのサーバーに届いた後に `/api/status` を読むと、操作の後の状態が返ります。操作の応答を待たずに (タイムアウトの後などに) 読んでも、操作が終わってから本体を読みます。ただし、書き込み先を指定して今の運転の側以外に書いた値は `/api/status` に出ません (「[指定できる値](#指定できる値)」)。
+操作の要求がこのサーバーに届いた後に `/api/status` を読むと、操作の後の状態が返ります。操作の応答を待たずに (タイムアウトの後などに) 読んでも、操作が終わってから本体を読みます。書き込み先を指定して今の運転の側以外に書いた値は、`settings` で確かめます (「[指定できる値](#指定できる値)」)。
 
 ### Endpoint
 
@@ -181,7 +193,7 @@ MCK706A で使える値です。選べる値は本体が持ち、`/api/status` �
 | `/api/course`・`/api/fan-speed` | `humidify` (`true` で加湿運転の側、`false` で空気清浄のみの側) | 書き込む時点の運転の側         |
 | `/api/humidity-setting`         | `course`                                                       | 書き込む時点の加湿運転のコース |
 
-`/api/status` が返すのは、今の運転の側のコース・風量と、加湿運転のコースの湿度設定です。それ以外の書き込み先に書いた値は `/api/tree` で確かめます。
+`/api/status` の `course`・`fan_speed`・`humidity_setting` は、今の運転の側のコース・風量と、加湿運転のコースの湿度設定です。書き込み先ごとの値は `settings` が `choices` と同じ形で返し、本体が返さなかった値は `null` です。本体が返した値を解釈できないとき、`course`・`fan_speed`・`humidity_setting` を決める値 (今の運転の側のコース・風量と、運転の側によらず加湿運転のコースとその湿度設定) なら `/api/status` は 502 を返し、それ以外の値 (今の運転の側でない側の風量、加湿運転中の空気清浄側のコース、加湿運転のコース以外の湿度設定) なら `settings` のその値だけを `null` にします。湿度設定のプロパティが無いコースは `humidity_settings` に含めません。
 
 省くと、書き込む時点の本体の状態から書き込み先を決めます。`/api/status` で状態を読んでから書き込むまでに本体の状態が変わると (ほかの操作や、上の数秒の反映)、読んだ状態とは別の側やコースに書き込みます。読んだ状態に合わせて書き込むときは、書き込み先を指定してください。
 
@@ -206,7 +218,7 @@ sequenceDiagram
 | 502    | 本体がエラーを返したか、応答を解釈できない (`detail` と、本体が返していれば結果コード `rsc`) | 操作は本体に反映されている場合があるので、`/api/status` か `/api/tree` で確かめる |
 | 504    | 本体に接続できない (タイムアウト・接続拒否)                                                  | `DAIKIN_HOST` と、本体の電源・Wi-Fi を確かめる                                    |
 
-`/api/write` は値の範囲を検査しません。本体は範囲外の値もそのまま保存し、このサーバーが解釈できない値が入ると以降の `/api/status` が 502 になります。その場合は `/api/tree` で該当するプロパティを探し、対応する操作の endpoint か `/api/write` で正しい値に戻してください。本体の API とプロパティの対応は [docs/dsiot.md](docs/dsiot.md) にあります。
+`/api/write` は値の範囲を検査しません。本体は範囲外の値もそのまま保存し、このサーバーが解釈できない値が `course`・`fan_speed`・`humidity_setting` を決めるプロパティなどに入ると、以降の `/api/status` が 502 になります (それ以外のコース・風量・湿度設定は `settings` で `null` になります)。その場合は `/api/tree` で該当するプロパティを探し、対応する操作の endpoint か `/api/write` で正しい値に戻してください。本体の API とプロパティの対応は [docs/dsiot.md](docs/dsiot.md) にあります。
 
 ## 注意
 

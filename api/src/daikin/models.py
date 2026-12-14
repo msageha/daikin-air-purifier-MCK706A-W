@@ -1,7 +1,7 @@
 """
 DaikinClient が扱う pydantic モデル。
 
-DeviceInfo・AirStatus (SettingChoices を含む)・DecodedLeaf は DaikinClient が返す復号済みの値で、FastAPI の応答にそのまま使える。
+DeviceInfo・AirStatus (SettingValues・SettingChoices を含む)・DecodedLeaf は DaikinClient が返す復号済みの値で、FastAPI の応答にそのまま使える。
 MultireqResponse は本体の /dsiot/multireq の応答の形で、DaikinClient が応答の検証に使う。
 
 コース・風量・湿度設定のラベルは公式 DAIKIN Smart App (GPFCjConvertValue /
@@ -102,6 +102,35 @@ class DeviceInfo(_ResponseModel):
     )
 
 
+class CourseValues(_ResponseModel):
+    """運転切替の側ごとのコース。本体が返さなかった (または解釈できない) 側は None。"""
+
+    purify: Course | None = Field(description="空気清浄のみの側のコース")
+    humidify: Course | None = Field(description="加湿 + 空気清浄の側のコース")
+
+
+class FanSpeedValues(_ResponseModel):
+    """運転切替の側ごとの手動風量。本体が返さなかった (または解釈できない) 側は None。"""
+
+    purify: FanSpeed | None = Field(description="空気清浄のみの側の風量")
+    humidify: FanSpeed | None = Field(description="加湿 + 空気清浄の側の風量")
+
+
+class SettingValues(_ResponseModel):
+    """
+    書き込み先 (運転切替の側・コース) ごとに本体が保存しているコース・風量・湿度設定。形は choices と同じ。
+
+    本体が返さなかった値は None。本体が返した値を解釈できないときは、course・fan_speed・humidity_setting を決める値
+    (今の運転切替の側のコース・風量と、運転切替によらず加湿側のコースとその湿度設定) なら状態の読み取りが失敗し、それ以外なら None になる。
+    """
+
+    courses: CourseValues
+    fan_speeds: FanSpeedValues
+    humidity_settings: dict[Course, HumiditySetting | None] = Field(
+        description="湿度設定を持つコースごとの湿度設定 (本体が返さなかったか解釈できないコースは None)。ここに無いコースは湿度設定を持たない",
+    )
+
+
 class CourseChoices(_ResponseModel):
     """運転切替の側ごとに選べるコース。本体が対応範囲を返さなかった (または読めない) 側は None。"""
 
@@ -198,6 +227,9 @@ class AirStatus(_ResponseModel):
         default=None,
         description="本体のエラーコード。'00-00' は正常",
         examples=["00-00"],
+    )
+    settings: SettingValues = Field(
+        description="コース・風量・湿度設定の、書き込み先ごとの今の値。運転していない側やコースの値も含む",
     )
     choices: SettingChoices = Field(
         description="コース・風量・湿度設定で、本体が受け付ける値",

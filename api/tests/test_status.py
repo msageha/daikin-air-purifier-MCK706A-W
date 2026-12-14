@@ -120,6 +120,19 @@ def _expected(state: dict[str, Any]) -> dict[str, Any]:
         "error_code": state["error_code"],
         **state["flags"],
         **state["values"],
+        # 運転切替によらず、両側のコース・風量と、湿度設定のプロパティがあるコースごとの湿度設定。
+        "settings": {
+            "courses": {"purify": state["course"][False], "humidify": humidify_course},
+            "fan_speeds": {
+                "purify": state["fan_speed"][False],
+                "humidify": state["fan_speed"][True],
+            },
+            "humidity_settings": {
+                course: setting
+                for course, setting in state["humidity_settings"].items()
+                if setting is not None
+            },
+        },
         # このリーフは md.mx を持たないので、選べる値は分からない。湿度設定を持つコースだけは分かる。
         "choices": {
             "courses": {"purify": None, "humidify": None},
@@ -186,6 +199,17 @@ def test_status_of_readme_example(stack: Stack) -> None:
             "deodorizing_filter_off_sign": False,
             "streamer_maintenance_sign": False,
             "error_code": "00-00",
+            "settings": {
+                "courses": {"purify": "smart", "humidify": "smart"},
+                "fan_speeds": {"purify": "quiet", "humidify": "quiet"},
+                "humidity_settings": {
+                    "manual": "standard",
+                    "auto_fan": "standard",
+                    "econo": "standard",
+                    "pollen": "standard",
+                    "circulator": "standard",
+                },
+            },
             "choices": {
                 "courses": {
                     "purify": [

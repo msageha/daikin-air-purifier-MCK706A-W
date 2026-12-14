@@ -46,7 +46,7 @@ POST http://<host>/dsiot/multireq
 
 本体は `md.mx` の範囲外の値も拒否せずに保存します。このサーバーの `/api/humidify`・`/api/course`・`/api/fan-speed`・`/api/humidity-setting` は `md.mx` で範囲を確かめてから書き込みますが、`/api/power` (値は `00` / `01` だけ) と `/api/write` は確かめません。
 
-`/api/status` の `choices` は、コース・風量・湿度設定のプロパティの `md.mx` から作ります。湿度設定のプロパティが無いコースは `humidity_settings` に含めません (MCK706A では、湿度を本体が自動で決める smart と moist)。
+`/api/status` の `settings` はコース・風量・湿度設定のプロパティの `pv` から、`choices` は `md.mx` から作ります。湿度設定のプロパティが無いコースは `humidity_settings` に含めません (MCK706A では、湿度を本体が自動で決める smart と moist)。
 
 `/api/write` の本文は次のとおりです。例は電源を切ります。
 
@@ -108,6 +108,8 @@ curl -X POST http://127.0.0.1:8000/api/read \
 | `deodorizing_filter_off_sign`              | `e_1002/e_3007/p_3E`                                         | flag                                                                                                  | 公式アプリの定義                             |
 | `streamer_maintenance_sign`                | `e_1002/e_3001/p_40`                                         | flag                                                                                                  | 公式アプリの定義                             |
 | `error_code`                               | `e_1002/e_A004/p_09`                                         | ASCII (`00-00` が正常)                                                                                | 公式アプリの定義                             |
+
+`error_code` 以外の `pv` のバイト数は、`course` と `temperature_c` が 2、`*_raw` が 3、それ以外が 1 です (実機で観測)。`/api/status` は、バイト数の違う `pv` (空文字を含む) を解釈できない値として扱います。
 
 本体は空気清浄側と加湿側のコース・風量を別々に持ち、MCK706A では片方を書き込むと数秒後にもう片方へ同じ値が書かれます (実機で観測)。
 
