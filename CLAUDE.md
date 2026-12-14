@@ -4,7 +4,7 @@
 本体の非公開の API (`POST /dsiot/multireq`) を JSON の API に変換する。
 使い方と endpoint は README.md、コードの構成・ツール・CI・依存の更新・リポジトリ設定は docs/development.md、本体の API とプロパティの対応は docs/dsiot.md を参照する。
 API サーバーの Python のプロジェクト (`pyproject.toml`・`uv.lock`・`.python-version`・`src/`・`tests/`) は `api/` の下にある。以下でこれらと `.venv` を指すパスは `api/` からの相対パス。
-Web UI (Astro + React、pnpm) は build した静的ファイルを API サーバーが `/static/` で配信する (`/` は `/static/` へ redirect する)。
+Web UI (Astro + React、pnpm) は build した静的ファイルを API サーバーが `/static/` で配信する (`/` は `/static/` へ redirect する)。`/docs` の Swagger UI も、CDN からではなく、web の build が `static/swagger-ui/` に置く `swagger-ui-dist` のファイルを読む。
 Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mise が `api/` を作業ディレクトリにして実行する。以下のコマンドはリポジトリのルートから実行する。
 
 ## セットアップと検証
