@@ -12,7 +12,7 @@ Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mi
 - `mise trust` (新しい clone で 1 回) と `mise install`: ツールのインストール、`uv sync --locked --project api` (`.venv` の作成)、`pnpm --dir web install --frozen-lockfile` (`web/node_modules`)、git hooks (pre-commit / pre-push / commit-msg / pre-merge-commit) の登録。`.pre-commit-config.yaml` を変えたら `mise exec -- prek install` で hook を登録し直す。
 - `mise run lint`: ファイルを書き換えない検査 (ruff check / ruff format --check / lint-imports / ty check)。1 つが失敗しても全部を回してから失敗を返す。
 - `mise run format`: `api/` 全体の import の並べ替えと ruff format (ファイルを書き換える)。
-- `mise run lint-web` / `mise run format-web`: Web UI の型検査 (astro check)・lint と整形の検査 (biome。info の診断も失敗にする) / 整形。`lint-web` は先に `mise run openapi-types` で API の OpenAPI から `web/src/api/schema.d.ts` (追跡しない) を生成し直すので、API の要求・応答の変更で Web UI が合わなくなると失敗する。
+- `mise run lint-web` / `mise run format-web`: Web UI の型検査 (astro check)・lint と整形の検査 (biome。info の診断も失敗にする) / 整形。`lint-web` (と `build-web`・`dev-web`) は先に `mise run openapi-client` で API の OpenAPI から API を呼ぶ関数と型 (`web/src/api/generated.ts`。追跡しない) を orval で生成し直すので、API の要求・応答の変更で Web UI が合わなくなると失敗する。
 - `mise run build-web`: Web UI を build して `src/api/static/` (`.gitkeep` 以外は追跡しない) に置く。`mise run dev-web` は `/api` を `mise run dev` の API サーバーへ転送する開発サーバー。
 - `mise run test`: coverage 付き pytest (xdist で並列)。テストは機能ごとの e2e で、worker ごとに API サーバーを subprocess で起動し、localhost の fake の空気清浄機 (`tests/harness.py`) につなぐ。実機には触れない。入力の全域で成り立つ契約は Hypothesis の property で書き、src の内部を直接 import・patch しない。
 - `mise run pre-commit`: commit 時の hook (dprint・jactionlint・zizmor・hadolint・typos・ruff の整形・lint・gitleaks 等) を全追跡ファイルに実行する (CI の `prek` job の `Run prek` step と同じ検査。commit-msg の commitlint は含まない)。整形の hook はファイルを書き換える。

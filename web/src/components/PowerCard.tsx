@@ -1,4 +1,5 @@
-import { type AirStatus, setHumidify, setPower } from "@/api/client";
+import { setHumidify, setPower } from "@/api/client";
+import type { AirStatus } from "@/api/generated";
 import type { Controls } from "@/components/controls";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { courseLabel } from "@/lib/terms";

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { type AirStatus, fetchStatus } from "@/api/client";
+import { fetchStatus } from "@/api/client";
+import type { AirStatus } from "@/api/generated";
 import { describeError } from "@/lib/terms";
 
 /** 本体への通信は API が 1 件ずつ順に送るので、画面を開いている間の読み取りは控えめな間隔にする。 */

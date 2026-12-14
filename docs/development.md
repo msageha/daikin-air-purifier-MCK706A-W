@@ -27,7 +27,7 @@ api/
   tests/         機能ごとの e2e テスト (API サーバーを起動し、fake の空気清浄機につなぐ)
 web/             web UI (Astro + React + Tailwind CSS)。静的ファイルにビルドする
   src/
-    api/client.ts  API の呼び出し。型は API の OpenAPI から生成する (src/api/schema.d.ts)
+    api/client.ts  API の呼び出し。呼ぶ関数と型は API の OpenAPI から生成する (src/api/generated.ts)
     components/    画面の部品
     lib/terms.ts   コース・風量などの表示名と並び順、エラーの文 (選べる値は API の choices が決める)
     pages/         ページ
@@ -62,7 +62,7 @@ web UI は静的ファイルにビルドし、API と同じサーバーが `/sta
 
 画面を変えながら確かめるときは、`mise run dev` と `mise run dev-web` を並べて起動し、http://127.0.0.1:4321/static/ を開きます。`dev-web` はソースの変更を即座に反映し、`/api` への要求を `dev` のサーバーへ送ります。
 
-web が使う API の型 (`web/src/api/schema.d.ts`) は、`mise run openapi-types` が API の OpenAPI から生成します。`mise run lint-web` が先に生成し直すので、API の応答や要求の形を変えると、合わなくなった web のコードを型検査が検出します。
+web が API を呼ぶ関数と型 (`web/src/api/generated.ts`。追跡しない) は、`mise run openapi-client` が API の OpenAPI から [orval](https://orval.dev/) で生成します。期限・中断と失敗の応答の扱いは、生成した関数が使う `web/src/api/fetcher.ts` にあります。`mise run lint-web`・`build-web`・`dev-web` が先に生成し直すので、API の応答や要求の形を変えると、合わなくなった web のコードを型検査が検出します。Docker の build も、`builder` stage が出した OpenAPI から同じ設定 (`web/orval.config.ts`) で生成します。
 
 ### Docker イメージ
 
