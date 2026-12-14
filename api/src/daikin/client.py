@@ -8,7 +8,7 @@ dgc_status 配下のプロパティの意味は公式 DAIKIN Smart App の空気
 
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from enum import StrEnum
 from http import HTTPStatus
 from typing import Any
@@ -21,13 +21,16 @@ from daikin.models import (
     AirStatus,
     Course,
     CourseChoices,
+    CourseValues,
     DecodedLeaf,
     DeviceInfo,
     FanSpeed,
     FanSpeedChoices,
+    FanSpeedValues,
     HumiditySetting,
     MultireqResponse,
     SettingChoices,
+    SettingValues,
 )
 from daikin.protocol import (
     RSC_SUCCESS,
@@ -224,13 +227,13 @@ class DaikinClient:
             fan_speed=fan_speed,
             humidity_setting=humidity_setting,
             temperature_c=status.decode(TEMPERATURE_PATH, decoder=hex_to_temp),
-            humidity_pct=status.decode(HUMIDITY_PATH, decoder=hex_to_int),
-            pm25_level=status.decode(PM25_LEVEL_PATH, decoder=hex_to_int),
-            dust_level=status.decode(DUST_LEVEL_PATH, decoder=hex_to_int),
-            odor_level=status.decode(ODOR_LEVEL_PATH, decoder=hex_to_int),
-            pm25_raw=status.decode(PM25_RAW_PATH, decoder=hex_to_int),
-            dust_raw=status.decode(DUST_RAW_PATH, decoder=hex_to_int),
-            odor_raw=status.decode(ODOR_RAW_PATH, decoder=hex_to_int),
+            humidity_pct=status.decode(HUMIDITY_PATH, decoder=_hex_to_uint8),
+            pm25_level=status.decode(PM25_LEVEL_PATH, decoder=_hex_to_uint8),
+            dust_level=status.decode(DUST_LEVEL_PATH, decoder=_hex_to_uint8),
+            odor_level=status.decode(ODOR_LEVEL_PATH, decoder=_hex_to_uint8),
+            pm25_raw=status.decode(PM25_RAW_PATH, decoder=_hex_to_uint24),
+            dust_raw=status.decode(DUST_RAW_PATH, decoder=_hex_to_uint24),
+            odor_raw=status.decode(ODOR_RAW_PATH, decoder=_hex_to_uint24),
             water_supply_sign=status.decode(
                 WATER_SUPPLY_SIGN_PATH, decoder=hex_to_bool
             ),
@@ -242,6 +245,7 @@ class DaikinClient:
                 STREAMER_MAINTENANCE_SIGN_PATH, decoder=hex_to_bool
             ),
             error_code=status.decode(ERROR_CODE_PATH, decoder=hex_to_ascii),
+            settings=_setting_values(status),
             choices=_setting_choices(status),
         )
 
@@ -408,6 +412,42 @@ def _supported_values[E: StrEnum](
     return [member for code, member in enumerate(enum) if (supported >> code) & 1]
 
 
+def _decode_or_none[T](
+    tree: PropertyTree, *, path: str, decoder: Callable[[Any], T]
+) -> T | None:
+    """path のリーフを復号する。無いか復号できなければ None。"""
+    try:
+        return tree.decode(path, decoder=decoder)
+    except DaikinError:
+        return None
+
+
+def _setting_values(tree: PropertyTree) -> SettingValues:
+    return SettingValues(
+        courses=CourseValues(
+            purify=_decode_or_none(
+                tree, path=COURSE_PATHS[False], decoder=_hex_to_course
+            ),
+            humidify=_decode_or_none(
+                tree, path=COURSE_PATHS[True], decoder=_hex_to_course
+            ),
+        ),
+        fan_speeds=FanSpeedValues(
+            purify=_decode_or_none(
+                tree, path=FAN_SPEED_PATHS[False], decoder=_hex_to_fan_speed
+            ),
+            humidify=_decode_or_none(
+                tree, path=FAN_SPEED_PATHS[True], decoder=_hex_to_fan_speed
+            ),
+        ),
+        humidity_settings={
+            course: _decode_or_none(tree, path=path, decoder=_hex_to_humidity_setting)
+            for course, path in HUMIDITY_SETTING_PATHS.items()
+            if path in tree.leaves
+        },
+    )
+
+
 def _setting_choices(tree: PropertyTree) -> SettingChoices:
     return SettingChoices(
         courses=CourseChoices(
@@ -446,8 +486,16 @@ def _require_supported(tree: PropertyTree, *, path: str, code: int, what: str) -
         )
 
 
+def _hex_to_uint8(value: str) -> int:
+    return hex_to_int(value, length=1)
+
+
+def _hex_to_uint24(value: str) -> int:
+    return hex_to_int(value, length=3)
+
+
 def _hex_to_humidify(value: str) -> bool:
-    code = hex_to_int(value)
+    code = hex_to_int(value, length=1)
     for humidify, humidify_code in HUMIDIFY_CODES.items():
         if humidify_code == code:
             return humidify
@@ -455,15 +503,15 @@ def _hex_to_humidify(value: str) -> bool:
 
 
 def _hex_to_course(value: str) -> Course:
-    return _enum_from_code(Course, code=hex_to_int(value))
+    return _enum_from_code(Course, code=hex_to_int(value, length=2))
 
 
 def _hex_to_fan_speed(value: str) -> FanSpeed:
-    return _enum_from_code(FanSpeed, code=hex_to_int(value))
+    return _enum_from_code(FanSpeed, code=hex_to_int(value, length=1))
 
 
 def _hex_to_humidity_setting(value: str) -> HumiditySetting:
-    return _enum_from_code(HumiditySetting, code=hex_to_int(value))
+    return _enum_from_code(HumiditySetting, code=hex_to_int(value, length=1))
 
 
 def _enum_from_code[E: StrEnum](enum: type[E], *, code: int) -> E:
@@ -484,7 +532,8 @@ def _decode_leaf(node: dict[str, Any], *, path: str) -> DecodedLeaf:
     ascii_text = None
     if md.get("pt") == "b" and isinstance(pv, str) and pv:
         try:
-            value = hex_to_int(pv)
+            # バイト数が未特定のリーフも調べられるよう、調査用の復号ではバイト数を検査しない。
+            value = int.from_bytes(bytes.fromhex(pv), "little")
             ascii_text = hex_to_ascii(pv)
         except ValueError:
             value = pv  # 16 進として読めない pv は生のまま返す

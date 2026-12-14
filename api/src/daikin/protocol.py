@@ -15,13 +15,22 @@ OP_WRITE = 3
 RSC_SUCCESS = range(2000, 2010)
 
 
-def hex_to_int(value: str, *, signed: bool = False) -> int:
-    """リトルエンディアンの 16 進文字列 (md.pt == "b" のリーフ) を整数にする。"""
-    return int.from_bytes(bytes.fromhex(value), "little", signed=signed)
+def hex_to_int(value: str, *, length: int, signed: bool = False) -> int:
+    """
+    length バイトのリトルエンディアンの 16 進文字列 (md.pt == "b" のリーフ) を整数にする。
+
+    Raises:
+        ValueError: 16 進でないか、length バイトでない (空文字を 0 と読まないため)。
+    """
+    data = bytes.fromhex(value)
+    if len(data) != length:
+        raise ValueError(f"expected {length} bytes, got {len(data)}")
+    return int.from_bytes(data, "little", signed=signed)
 
 
 def hex_to_bool(value: str) -> bool:
-    return hex_to_int(value) != 0
+    """1 バイトのフラグを bool にする。"""
+    return hex_to_int(value, length=1) != 0
 
 
 def int_to_hex(value: int, *, length: int) -> str:
@@ -31,7 +40,7 @@ def int_to_hex(value: int, *, length: int) -> str:
 
 def hex_to_temp(value: str) -> float:
     """int16 LE の 0.5 ℃ 単位を ℃ にする。"""
-    return hex_to_int(value, signed=True) / 2
+    return hex_to_int(value, length=2, signed=True) / 2
 
 
 def hex_to_ascii(value: str) -> str | None:
