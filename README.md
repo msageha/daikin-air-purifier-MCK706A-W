@@ -172,9 +172,9 @@ scrape_configs:
 | ---------------------------- | ------------------------------------ |
 | `daikin_temperature_celsius` | 室温 (℃)                             |
 | `daikin_humidity_percent`    | 相対湿度 (%)                         |
-| `daikin_pm25_level`          | PM2.5 の汚れの段階 (0 = きれい 〜 5) |
-| `daikin_dust_level`          | ホコリの汚れの段階 (0 = きれい 〜 5) |
-| `daikin_odor_level`          | ニオイの強さの段階 (0 = なし 〜 5)   |
+| `daikin_pm25_level`          | PM2.5 の汚れレベル (0 = きれい 〜 5) |
+| `daikin_dust_level`          | ホコリの汚れレベル (0 = きれい 〜 5) |
+| `daikin_odor_level`          | ニオイの強さレベル (0 = なし 〜 5)   |
 
 本体が値を返さなかったメトリクスは sample を出しません。本体に接続できないときは `/api/metrics` が 502 / 504 を返すので、その scrape は失敗します (Prometheus の `up` が 0 になる)。
 

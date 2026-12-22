@@ -70,8 +70,8 @@ class History(_ResponseModel):
 
 class _MatrixSeries(BaseModel):
     metric: dict[str, str]
-    # [UNIX 時刻 (秒), 値の文字列]。値は NaN・+Inf・-Inf のこともある。
-    values: list[tuple[float, str]]
+    # Prometheus は [UNIX 時刻 (秒), 値の文字列] で返し、pydantic が時刻と float に変換する。値は NaN・±Inf のこともある。
+    values: list[tuple[AwareDatetime, float]]
 
 
 class _MatrixData(BaseModel):

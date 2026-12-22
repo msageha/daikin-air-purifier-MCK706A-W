@@ -11,23 +11,34 @@ const MAX_LEVEL = 5;
 const LEVEL_AXIS = { domain: [0, MAX_LEVEL], step: 1 } as const;
 const MS_PER_SECOND = 1000;
 
-const formatTemperature = (value: number) => `${value.toFixed(1)} ℃`;
-const formatHumidity = (value: number) => `${Math.round(value)} %`;
-const formatLevel = (value: number) => value.toFixed(1);
-
-interface Column {
+/** 推移の 1 つの値。グラフの系列と表の列に使う。 */
+interface Measure {
   label: string;
   points: (history: History) => readonly HistoryPoint[];
   format: (value: number) => string;
 }
 
-const COLUMNS: readonly Column[] = [
-  { label: "室温", points: (h) => h.temperature_c, format: formatTemperature },
-  { label: "湿度", points: (h) => h.humidity_pct, format: formatHumidity },
+const TEMPERATURE: Measure = {
+  label: "室温",
+  points: (h) => h.temperature_c,
+  format: (value) => `${value.toFixed(1)} ℃`,
+};
+const HUMIDITY: Measure = {
+  label: "湿度",
+  points: (h) => h.humidity_pct,
+  format: (value) => `${Math.round(value)} %`,
+};
+const formatLevel = (value: number) => value.toFixed(1);
+const LEVELS: readonly Measure[] = [
   { label: "PM2.5", points: (h) => h.pm25_level, format: formatLevel },
   { label: "ホコリ", points: (h) => h.dust_level, format: formatLevel },
   { label: "ニオイ", points: (h) => h.odor_level, format: formatLevel },
 ];
+const MEASURES: readonly Measure[] = [TEMPERATURE, HUMIDITY, ...LEVELS];
+
+function seriesOf(history: History, measures: readonly Measure[]): ChartSeries[] {
+  return measures.map(({ label, points }) => ({ label, points: points(history) }));
+}
 
 function Chart({
   title,
@@ -51,9 +62,9 @@ function Chart({
 
 /** グラフの値を、時刻の新しい順に並べた表。 */
 function HistoryTable({ history }: { history: History }) {
-  const byColumn = COLUMNS.map((column) => ({
-    ...column,
-    values: new Map(column.points(history).map(({ time, value }) => [Date.parse(time), value])),
+  const byColumn = MEASURES.map((measure) => ({
+    ...measure,
+    values: new Map(measure.points(history).map(({ time, value }) => [Date.parse(time), value])),
   }));
   const times = [...new Set(byColumn.flatMap(({ values }) => [...values.keys()]))].sort(
     (a, b) => b - a,
@@ -102,37 +113,32 @@ function Charts({ history }: { history: History }) {
     end: new Date(history.end),
     stepMs: history.step_seconds * MS_PER_SECOND,
   };
-  const levels: ChartSeries[] = [
-    { label: "PM2.5", points: history.pm25_level },
-    { label: "ホコリ", points: history.dust_level },
-    { label: "ニオイ", points: history.odor_level },
-  ];
   return (
     <>
       <Chart title="室温 (℃)">
         <LineChart
           {...range}
-          formatValue={formatTemperature}
-          series={[{ label: "室温", points: history.temperature_c }]}
-          title="室温"
+          formatValue={TEMPERATURE.format}
+          series={seriesOf(history, [TEMPERATURE])}
+          title={TEMPERATURE.label}
         />
       </Chart>
       <Chart title="湿度 (%)">
         <LineChart
           {...range}
-          formatValue={formatHumidity}
-          series={[{ label: "湿度", points: history.humidity_pct }]}
-          title="湿度"
+          formatValue={HUMIDITY.format}
+          series={seriesOf(history, [HUMIDITY])}
+          title={HUMIDITY.label}
         />
       </Chart>
       <Chart
-        legend={<Legend labels={levels.map(({ label }) => label)} />}
+        legend={<Legend labels={LEVELS.map(({ label }) => label)} />}
         title="空気の汚れ (0 = きれい 〜 5)"
       >
         <LineChart
           {...range}
           formatValue={formatLevel}
-          series={levels}
+          series={seriesOf(history, LEVELS)}
           title="空気の汚れ"
           valueAxis={LEVEL_AXIS}
         />
@@ -145,10 +151,12 @@ function Charts({ history }: { history: History }) {
 /** 室温・湿度・空気の汚れの推移。API が推移を出せない (記録先が設定されていない) ときは何も出さない。 */
 export function HistoryPanel() {
   const [range, setRange] = useState<HistoryRange>("24h");
-  const { history, stale, error, loading, unavailable } = useHistory(range);
+  const { history: latest, stale, error, loading, unavailable } = useHistory(range);
   if (unavailable) {
     return null;
   }
+  // 選んだ期間を読めなかったときは、前の期間のグラフを今の期間のものと取り違えないよう出さない。
+  const history = stale && error !== null ? null : latest;
   return (
     <section
       aria-busy={loading || undefined}

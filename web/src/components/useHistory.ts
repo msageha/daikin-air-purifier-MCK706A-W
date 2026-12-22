@@ -29,7 +29,7 @@ export interface HistoryState {
   history: History | null;
   /** history が今の range のものでない (range を変えた後で、まだ読めていない) か。 */
   stale: boolean;
-  /** 直近の読み取りの失敗。成功すると消える。 */
+  /** 今の range の直近の読み取りの失敗。成功すると消える。 */
   error: string | null;
   loading: boolean;
   /** API が推移を出せない (記録先が設定されていない) か。 */
@@ -39,7 +39,7 @@ export interface HistoryState {
 /** range の推移を、開いた時・range を変えた時・一定の間隔・タブが見えるようになった時に読み直す。タブが隠れている間は読まない。 */
 export function useHistory(range: HistoryRange): HistoryState {
   const [loaded, setLoaded] = useState<{ range: HistoryRange; history: History } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ range: HistoryRange; error: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -61,9 +61,9 @@ export function useHistory(range: HistoryRange): HistoryState {
       setUnavailable("unavailable" in outcome);
       if ("history" in outcome) {
         setLoaded({ range, history: outcome.history });
-        setError(null);
+        setFailed(null);
       } else if ("error" in outcome) {
-        setError(outcome.error);
+        setFailed({ range, error: outcome.error });
       }
     };
     const poll = () => {
@@ -84,7 +84,7 @@ export function useHistory(range: HistoryRange): HistoryState {
   return {
     history: loaded?.history ?? null,
     stale: loaded !== null && loaded.range !== range,
-    error,
+    error: failed?.range === range ? failed.error : null,
     loading,
     unavailable,
   };

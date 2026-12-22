@@ -1,7 +1,6 @@
 """PrometheusClient: Prometheus の HTTP API から、/api/metrics が出したセンサー値の推移を読む。"""
 
 import math
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 
@@ -18,17 +17,27 @@ _POINTS = 360
 # sample を含むよう、Prometheus が直近の sample を探す既定の範囲 (lookback delta) より短くしない。
 # scrape の間隔がこれより長いと、短い期間の推移は sample の無い区間で途切れる。
 _MIN_WINDOW = timedelta(minutes=5)
+# 推移の問い合わせで、各系列に History のフィールド名を付けるラベル。
+_FIELD_LABEL = "field"
+
+
+def _history_query(window: timedelta) -> str:
+    """全メトリクスの推移を 1 回で読む PromQL。各系列は _FIELD_LABEL のラベルで History のフィールドを示す。"""
+    seconds = int(window.total_seconds())
+    # avg_over_time はメトリクス名を落とすので、系列を見分けるラベルを label_replace で付ける。
+    # 同じ本体を job やラベルを変えて scrape し直すと別の系列になるので、max で 1 本にまとめる。
+    # 同じ時刻に複数の系列があるのは、同じ本体を二重に scrape しているか、複数台を記録しているとき。
+    return " or ".join(
+        f'label_replace(max(avg_over_time({gauge.name}[{seconds}s])), "{_FIELD_LABEL}", "{gauge.field}", "", "")'
+        for gauge in GAUGES
+    )
 
 
 class PrometheusClient:
-    """
-    1 つの Prometheus に対する同期クライアント。
-
-    接続を持ち回らないので並行に使える。
-    """
+    """1 つの Prometheus に対する同期クライアント。接続を持ち回らないので並行に使える。"""
 
     def __init__(self, url: str, *, timeout: int) -> None:
-        self.url = url.rstrip("/")
+        self._url = url.rstrip("/")
         self._timeout = timeout
 
     def history(self, span: HistoryRange) -> History:
@@ -37,89 +46,52 @@ class PrometheusClient:
 
         Raises:
             PrometheusConnectionError: Prometheus へ到達できない。
-            PrometheusError: Prometheus がエラーを返した、または応答が query_range の形をしていない。
+            PrometheusError: Prometheus がエラーを返した、または応答が推移の問い合わせの結果の形をしていない。
         """
         end = datetime.now(UTC)
         start = end - span.duration
         step = span.duration // _POINTS
-        window = int(max(step, _MIN_WINDOW).total_seconds())
-        # 待ち時間の合計を 1 系列分 (timeout まで) に抑えるよう、系列ごとの問い合わせを並列に送る。
-        # avg_over_time はメトリクス名を落とすので、1 つの問い合わせで全系列を読むと系列を見分けられない。
-        with ThreadPoolExecutor(max_workers=len(GAUGES)) as executor:
-            futures = {
-                # 同じ本体を job やラベルを変えて scrape し直すと別の系列になるので、max で 1 本にまとめる。
-                # 同じ時刻に複数の系列があるのは、同じ本体を二重に scrape しているか、複数台を記録しているとき。
-                gauge.field: executor.submit(
-                    self._query_range,
-                    query=f"max(avg_over_time({gauge.name}[{window}s]))",
-                    start=start,
-                    end=end,
-                    step=step,
-                )
-                for gauge in GAUGES
-            }
-            series = {field: future.result() for field, future in futures.items()}
-        return History.model_validate(
-            {
-                "start": start,
-                "end": end,
-                "step_seconds": int(step.total_seconds()),
-                **series,
-            }
-        )
-
-    def _query_range(
-        self,
-        *,
-        query: str,
-        start: datetime,
-        end: datetime,
-        step: timedelta,
-    ) -> list[HistoryPoint]:
-        url = f"{self.url}/api/v1/query_range"
         params = {
-            "query": query,
+            "query": _history_query(max(step, _MIN_WINDOW)),
             "start": start.timestamp(),
             "end": end.timestamp(),
             "step": step.total_seconds(),
         }
+        # 例外の文は認証の無い API が detail にそのまま返すので、認証情報を含みうる PROMETHEUS_URL を入れない。
         try:
-            resp = requests.get(url, params=params, timeout=self._timeout)
+            resp = requests.get(
+                f"{self._url}/api/v1/query_range", params=params, timeout=self._timeout
+            )
         except requests.RequestException as err:
-            raise PrometheusConnectionError(
-                f"Cannot reach Prometheus at {self.url}: {err}"
-            ) from err
+            raise PrometheusConnectionError(f"Cannot reach Prometheus: {err}") from err
         if not HTTPStatus.OK <= resp.status_code < HTTPStatus.MULTIPLE_CHOICES:
             raise PrometheusError(
-                f"HTTP {resp.status_code} from {url}: {resp.text[:200]}"
+                f"HTTP {resp.status_code} from Prometheus: {resp.text[:200]}"
             )
         try:
             result = QueryRangeResponse.model_validate_json(resp.content).data.result
         except ValidationError as err:
             raise PrometheusError(
-                f"Unexpected query_range response from {url}: {resp.text[:200]}"
+                f"Unexpected query_range response from Prometheus: {resp.text[:200]}"
             ) from err
-        # max(...) はラベルの無い 1 系列にまとめるので、値が無ければ 0 系列、あれば 1 系列になる。
-        if len(result) > 1:
-            raise PrometheusError(
-                f"Expected at most one series for {query!r}, got {len(result)}"
-            )
-        points: list[HistoryPoint] = []
-        for series in result:
-            for timestamp, text in series.values:
-                try:
-                    value = float(text)
-                except ValueError as err:
-                    raise PrometheusError(
-                        f"Unexpected sample value {text!r} from {url}"
-                    ) from err
-                try:
-                    time = datetime.fromtimestamp(timestamp, UTC)
-                except (OverflowError, OSError, ValueError) as err:
-                    raise PrometheusError(
-                        f"Unexpected sample timestamp {timestamp!r} from {url}"
-                    ) from err
-                # JSON で表せない NaN・±Inf は、値の無い時刻として扱う。
-                if math.isfinite(value):
-                    points.append(HistoryPoint(time=time, value=value))
-        return points
+
+        series: dict[str, list[HistoryPoint]] = {gauge.field: [] for gauge in GAUGES}
+        for matrix in result:
+            field = matrix.metric.get(_FIELD_LABEL, "")
+            # max(...) で 1 本にまとめているので、フィールドごとに値が無ければ 0 本、あれば 1 本になる。
+            if field not in series or series[field]:
+                raise PrometheusError(
+                    f"Unexpected series {matrix.metric} in the query_range response"
+                )
+            # JSON で表せない NaN・±Inf は、値の無い時刻として扱う。
+            series[field] = [
+                HistoryPoint(time=time, value=value)
+                for time, value in matrix.values
+                if math.isfinite(value)
+            ]
+        return History(
+            start=start,
+            end=end,
+            step_seconds=int(step.total_seconds()),
+            **series,
+        )

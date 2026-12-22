@@ -19,9 +19,9 @@ class Gauge(NamedTuple):
 GAUGES = (
     Gauge("temperature_c", "daikin_temperature_celsius", "空気清浄機が測った室温 (℃)"),
     Gauge("humidity_pct", "daikin_humidity_percent", "空気清浄機が測った相対湿度 (%)"),
-    Gauge("pm25_level", "daikin_pm25_level", "PM2.5 の汚れの段階 (0 = きれい 〜 5)"),
-    Gauge("dust_level", "daikin_dust_level", "ホコリの汚れの段階 (0 = きれい 〜 5)"),
-    Gauge("odor_level", "daikin_odor_level", "ニオイの強さの段階 (0 = なし 〜 5)"),
+    Gauge("pm25_level", "daikin_pm25_level", "PM2.5 の汚れレベル (0 = きれい 〜 5)"),
+    Gauge("dust_level", "daikin_dust_level", "ホコリの汚れレベル (0 = きれい 〜 5)"),
+    Gauge("odor_level", "daikin_odor_level", "ニオイの強さレベル (0 = なし 〜 5)"),
 )
 
 
