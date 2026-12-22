@@ -32,8 +32,8 @@ export interface HistoryState {
   /** 今の range の直近の読み取りの失敗。成功すると消える。 */
   error: string | null;
   loading: boolean;
-  /** API が推移を出せない (記録先が設定されていない) か。 */
-  unavailable: boolean;
+  /** API が推移を出せる (記録先が設定されている) か。最初の応答までは null。 */
+  available: boolean | null;
 }
 
 /** range の推移を、開いた時・range を変えた時・一定の間隔・タブが見えるようになった時に読み直す。タブが隠れている間は読まない。 */
@@ -41,7 +41,7 @@ export function useHistory(range: HistoryRange): HistoryState {
   const [loaded, setLoaded] = useState<{ range: HistoryRange; history: History } | null>(null);
   const [failed, setFailed] = useState<{ range: HistoryRange; error: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
+  const [available, setAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
     // range を変えた後や画面を閉じた後に、前の読み取りの結果で表示を上書きしない。
@@ -58,7 +58,7 @@ export function useHistory(range: HistoryRange): HistoryState {
       current = null;
       setLoading(false);
       // 推移を出せないと応答した後に、サーバーに記録先が設定されることがあるので、応答ごとに決め直す。
-      setUnavailable("unavailable" in outcome);
+      setAvailable(!("unavailable" in outcome));
       if ("history" in outcome) {
         setLoaded({ range, history: outcome.history });
         setFailed(null);
@@ -86,6 +86,6 @@ export function useHistory(range: HistoryRange): HistoryState {
     stale: loaded !== null && loaded.range !== range,
     error: failed?.range === range ? failed.error : null,
     loading,
-    unavailable,
+    available,
   };
 }

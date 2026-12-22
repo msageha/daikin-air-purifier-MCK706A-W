@@ -148,11 +148,14 @@ function Charts({ history }: { history: History }) {
   );
 }
 
-/** 室温・湿度・空気の汚れの推移。API が推移を出せない (記録先が設定されていない) ときは何も出さない。 */
+/**
+ * 室温・湿度・空気の汚れの推移。API が推移を出せない (記録先が設定されていない) ときと、
+ * 出せるかが最初の応答で分かるまでは何も出さない (出せない環境で、欄が一瞬出て消えないように)。
+ */
 export function HistoryPanel() {
   const [range, setRange] = useState<HistoryRange>("24h");
-  const { history: latest, stale, error, loading, unavailable } = useHistory(range);
-  if (unavailable) {
+  const { history: latest, stale, error, loading, available } = useHistory(range);
+  if (available !== true) {
     return null;
   }
   // 選んだ期間を読めなかったときは、前の期間のグラフを今の期間のものと取り違えないよう出さない。
@@ -173,15 +176,7 @@ export function HistoryPanel() {
         pending={null}
         selected={range}
       />
-      {history === null ? (
-        // 初めて読めるまで、グラフの場所を確保しておく (読めた後にレイアウトがずれないように)。
-        error === null && (
-          <div
-            aria-hidden="true"
-            className="h-[40rem] rounded-xl bg-slate-100 motion-safe:animate-pulse dark:bg-slate-800"
-          />
-        )
-      ) : (
+      {history !== null && (
         // 期間を変えて読み直している間は、前の期間のグラフを薄くして残す。
         <div className={`flex flex-col gap-5 transition-opacity ${stale ? "opacity-60" : ""}`}>
           <Charts history={history} />
