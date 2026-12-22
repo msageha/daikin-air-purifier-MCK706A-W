@@ -302,6 +302,15 @@ _HISTORY_TERM_RE = re.compile(
 PROMETHEUS_PASSWORD = "prometheus-password"  # noqa: S105 - テスト用のダミーの値
 
 
+def prometheus_url(address: str) -> str:
+    """
+    address (`<host>:<port>`) の Prometheus を指す、PROMETHEUS_PASSWORD を含む PROMETHEUS_URL。
+
+    認証情報は userinfo と、認証をする reverse proxy の下に置いた Prometheus を模す path の両方に入れる。
+    """
+    return f"http://reader:{PROMETHEUS_PASSWORD}@{address}/{PROMETHEUS_PASSWORD}"
+
+
 class Series(NamedTuple):
     """Prometheus が記録した 1 つの系列。"""
 
@@ -319,7 +328,7 @@ class FakePrometheus:
     だけで、Prometheus と同じ意味で評価する: 各時刻 t で系列ごとに (t - 区間, t] の sample の平均を取り、
     その最大 (NaN はほかに値があれば除く) を、sample が無い時刻は除いて返す。PromQL の一般の評価は持たないので、
     ほかの形の問い合わせには 400 の bad_data を返す (API サーバーの問い合わせの形を変えたら、ここも合わせる)。
-    `reply` を設定すると要求を解釈せずその応答を返し、`reachable` を False にすると応答せずに切断する。
+    `reply` を設定すると要求を解釈せずその応答を返す。
     `last_body` は直前に評価して返した応答の本文。
     """
 
@@ -330,7 +339,6 @@ class FakePrometheus:
         self.url = f"http://127.0.0.1:{self._server.server_port}"
         self.series: dict[str, list[Series]] = {}
         self.reply: HttpReply | None = None
-        self.reachable = True
         self.last_body: dict[str, Any] | None = None
 
     @classmethod
@@ -350,12 +358,12 @@ class FakePrometheus:
         with self._lock:
             self.series = {}
             self.reply = None
-            self.reachable = True
             self.last_body = None
 
     def _query_range(self, path: str) -> HttpReply:
         url = urlsplit(path)
-        if url.path != _QUERY_RANGE:
+        # PROMETHEUS_URL の path (prometheus_url) の下で応答するので、その部分は問わない。
+        if not url.path.endswith(_QUERY_RANGE):
             return HttpReply(404, "text/plain", b"not found")
         params = {name: values[0] for name, values in parse_qs(url.query).items()}
         terms = [_HISTORY_TERM_RE.fullmatch(t) for t in params["query"].split(" or ")]
@@ -411,10 +419,6 @@ class FakePrometheus:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
-                if not prometheus.reachable:
-                    # 応答を返さずに切断し、到達できない Prometheus を模す。
-                    self.close_connection = True
-                    return
                 reply = prometheus.reply
                 if reply is None:
                     reply = prometheus._query_range(self.path)

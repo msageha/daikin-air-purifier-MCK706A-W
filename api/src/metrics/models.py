@@ -2,7 +2,8 @@
 推移の応答モデルと、Prometheus の HTTP API の応答の形。
 
 History は PrometheusClient が返す値で、FastAPI の応答にそのまま使える。
-QueryRangeResponse は Prometheus の /api/v1/query_range の応答の形で、PrometheusClient が応答の検証に使う。
+QueryRangeResponse・QueryErrorResponse は Prometheus の /api/v1/query_range の成功・失敗の応答の形で、
+PrometheusClient が応答の検証に使う。
 """
 
 from datetime import timedelta
@@ -84,3 +85,11 @@ class QueryRangeResponse(BaseModel):
 
     status: Literal["success"]
     data: _MatrixData
+
+
+class QueryErrorResponse(BaseModel):
+    """/api/v1/query_range の失敗の応答。"""
+
+    status: Literal["error"]
+    error_type: str = Field(alias="errorType")
+    error: str

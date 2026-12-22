@@ -9,7 +9,13 @@ from pydantic import ValidationError
 
 from metrics.exceptions import PrometheusConnectionError, PrometheusError
 from metrics.exposition import GAUGES
-from metrics.models import History, HistoryPoint, HistoryRange, QueryRangeResponse
+from metrics.models import (
+    History,
+    HistoryPoint,
+    HistoryRange,
+    QueryErrorResponse,
+    QueryRangeResponse,
+)
 
 # 期間の長さによらず、グラフに描く点を 1 系列あたりこの数にする。
 _POINTS = 360
@@ -57,22 +63,30 @@ class PrometheusClient:
             "end": end.timestamp(),
             "step": step.total_seconds(),
         }
-        # 例外の文は認証の無い API が detail にそのまま返すので、認証情報を含みうる PROMETHEUS_URL を入れない。
+        # 例外の文は認証の無い API が detail にそのまま返すので、PROMETHEUS_URL の path に入りうる認証情報を
+        # 含みうるもの (要求の URL を含む requests の例外の文と、Prometheus の前の reverse proxy が要求の path を
+        # 書きうる応答の本文) は入れない。
         try:
             resp = requests.get(
                 f"{self._url}/api/v1/query_range", params=params, timeout=self._timeout
             )
         except requests.RequestException as err:
-            raise PrometheusConnectionError(f"Cannot reach Prometheus: {err}") from err
+            raise PrometheusConnectionError(
+                f"Cannot reach Prometheus: {type(err).__name__}"
+            ) from err
         if not HTTPStatus.OK <= resp.status_code < HTTPStatus.MULTIPLE_CHOICES:
-            raise PrometheusError(
-                f"HTTP {resp.status_code} from Prometheus: {resp.text[:200]}"
-            )
+            try:
+                failure = QueryErrorResponse.model_validate_json(resp.content)
+            except ValidationError:
+                reason = ""
+            else:
+                reason = f": {failure.error_type}: {failure.error}"
+            raise PrometheusError(f"HTTP {resp.status_code} from Prometheus{reason}")
         try:
             result = QueryRangeResponse.model_validate_json(resp.content).data.result
         except ValidationError as err:
             raise PrometheusError(
-                f"Unexpected query_range response from Prometheus: {resp.text[:200]}"
+                "Unexpected query_range response from Prometheus"
             ) from err
 
         series: dict[str, list[HistoryPoint]] = {gauge.field: [] for gauge in GAUGES}

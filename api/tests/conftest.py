@@ -4,11 +4,11 @@ import pytest
 from hypothesis import settings
 
 from tests.harness import (
-    PROMETHEUS_PASSWORD,
     FakePrometheus,
     FakeUnit,
     HistoryStack,
     Stack,
+    prometheus_url,
     run_api,
 )
 
@@ -41,7 +41,7 @@ def history_stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[HistoryS
     """
     log_path = tmp_path_factory.mktemp("api") / "uvicorn.log"
     with FakeUnit.serve() as unit, FakePrometheus.serve() as prometheus:
-        url = prometheus.url.replace("http://", f"http://reader:{PROMETHEUS_PASSWORD}@")
+        url = prometheus_url(prometheus.url.removeprefix("http://"))
         with run_api(
             env={"DAIKIN_HOST": unit.url, "PROMETHEUS_URL": url}, log_path=log_path
         ) as api:

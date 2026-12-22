@@ -9,14 +9,24 @@ Prometheus に値の無い時刻は点を含まない。Prometheus の失敗は 
 import bisect
 import copy
 import itertools
+import socket
 import time
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.harness import PROMETHEUS_PASSWORD, HistoryStack, HttpReply, Series, Stack
+from tests.harness import (
+    PROMETHEUS_PASSWORD,
+    HistoryStack,
+    HttpReply,
+    Series,
+    Stack,
+    prometheus_url,
+    run_api,
+)
 
 # README「推移」のメトリクスと、/api/history の応答の項目。
 _METRICS = {
@@ -236,25 +246,36 @@ def test_history_rejects_unknown_range(history_stack: HistoryStack) -> None:
     assert response.status_code == 422
 
 
-def test_unreachable_prometheus_is_504(history_stack: HistoryStack) -> None:
-    history_stack.prometheus.reset()
-    history_stack.prometheus.reachable = False
-
-    response = history_stack.api.get("/api/history")
+def test_unreachable_prometheus_is_504(tmp_path: Path) -> None:
+    # bind したまま listen しない port への接続は、拒否されるか (Linux)、応答が無く TIMEOUT で打ち切られる (macOS)。
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        host, port = closed.getsockname()
+        env = {
+            "DAIKIN_HOST": "http://127.0.0.1",
+            "PROMETHEUS_URL": prometheus_url(f"{host}:{port}"),
+            "TIMEOUT": "1",
+        }
+        with run_api(env=env, log_path=tmp_path / "uvicorn.log") as api:
+            response = api.get("/api/history")
 
     assert response.status_code == 504
     assert PROMETHEUS_PASSWORD not in response.text
 
 
+# Prometheus の前の reverse proxy が、要求の path (PROMETHEUS_URL の認証情報を含む) を書いた本文。
+_PATH_ECHO = f"/{PROMETHEUS_PASSWORD}/api/v1/query_range".encode()
+
+
 @pytest.mark.parametrize(
     "reply",
     [
-        HttpReply(500, "text/plain", b"internal error"),
+        HttpReply(500, "text/plain", b"Cannot GET " + _PATH_ECHO),
         HttpReply.json(
             {"status": "error", "errorType": "timeout", "error": "query timed out"},
             status=503,
         ),
-        HttpReply(200, "text/html", b"<html>not json</html>"),
+        HttpReply(200, "text/html", b"<a href='/login?rd=" + _PATH_ECHO + b"'>"),
         HttpReply.json(
             {"status": "success", "data": {"resultType": "vector", "result": []}}
         ),
