@@ -5,7 +5,10 @@ import {
   type AirStatus,
   type Course,
   type FanSpeed,
+  getHistory,
   getStatus,
+  type History,
+  type HistoryRange,
   type HumiditySetting,
   postCourse,
   postFanSpeed,
@@ -16,6 +19,10 @@ import {
 
 export function fetchStatus(signal: AbortSignal): Promise<AirStatus> {
   return getStatus({ signal });
+}
+
+export function fetchHistory(range: HistoryRange, signal: AbortSignal): Promise<History> {
+  return getHistory({ range }, { signal });
 }
 
 export async function setPower(on: boolean): Promise<void> {

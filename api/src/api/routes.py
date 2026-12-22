@@ -1,9 +1,11 @@
+import asyncio
 import json
 import math
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any, cast, override
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import PlainTextResponse
 from fastapi.routing import APIRoute
 
 from api.schemas import (
@@ -17,6 +19,7 @@ from api.schemas import (
 )
 from api.service import DaikinService
 from daikin import AirStatus, DecodedLeaf, DeviceInfo
+from metrics import CONTENT_TYPE, History, HistoryRange, PrometheusClient, render
 
 
 def _parse_finite_float(text: str) -> float:
@@ -69,6 +72,19 @@ async def _get_service(request: Request) -> DaikinService:
 type Service = Annotated[DaikinService, Depends(_get_service)]
 
 
+async def _get_prometheus(request: Request) -> PrometheusClient:
+    # main.py の lifespan が、PROMETHEUS_URL があれば PrometheusClient を、無ければ None を入れる。
+    prometheus = cast("PrometheusClient | None", request.app.state.prometheus)
+    if prometheus is None:
+        raise HTTPException(
+            status_code=404, detail="History is unavailable: PROMETHEUS_URL is not set"
+        )
+    return prometheus
+
+
+type Prometheus = Annotated[PrometheusClient, Depends(_get_prometheus)]
+
+
 @router.get("/health", tags=["system"])
 async def health(service: Service) -> dict[str, str]:
     """本体に触れずに、サーバー状態と接続先を返す。"""
@@ -83,6 +99,34 @@ async def info(service: Service) -> DeviceInfo:
 @router.get("/status", tags=["status"])
 async def status(service: Service) -> AirStatus:
     return await service.read(service.client.air_status)
+
+
+@router.get(
+    "/metrics",
+    tags=["status"],
+    response_class=PlainTextResponse,
+    responses={200: {"content": {CONTENT_TYPE: {}}}},
+)
+async def prometheus_metrics(service: Service) -> PlainTextResponse:
+    """室温・湿度・空気の汚れを Prometheus の text format で返す。本体が値を返さなかったものは sample を省く。"""
+    status = await service.read(service.client.air_status)
+    return PlainTextResponse(render(status), media_type=CONTENT_TYPE)
+
+
+@router.get(
+    "/history",
+    tags=["status"],
+    responses={404: {"description": "PROMETHEUS_URL が未設定で、推移を読めない"}},
+)
+async def history(
+    prometheus: Prometheus,
+    *,
+    span: Annotated[
+        HistoryRange, Query(alias="range", description="今から遡る期間")
+    ] = HistoryRange.HOURS_24,
+) -> History:
+    """/api/metrics を scrape している Prometheus から、室温・湿度・空気の汚れの推移を読む。"""
+    return await asyncio.to_thread(prometheus.history, span)
 
 
 @router.get("/tree", tags=["status"])

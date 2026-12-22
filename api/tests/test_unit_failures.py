@@ -7,6 +7,7 @@ from tests.harness import HttpReply, Stack
 
 _ENDPOINTS: list[tuple[str, str, object]] = [
     ("GET", "/api/status", None),
+    ("GET", "/api/metrics", None),
     ("GET", "/api/info", None),
     ("GET", "/api/tree", None),
     ("POST", "/api/read", {"targets": [dsiot.STATUS]}),

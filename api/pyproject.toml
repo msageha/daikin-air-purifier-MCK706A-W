@@ -127,20 +127,21 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "__future__.annotations".msg = "annotations are evaluated lazily on Python 3.14 (PEP 649); do not import annotations from __future__"
 # api/ 直下から実行すると src.<module> でも import できてしまい、import-linter の層の検査をすり抜ける。
-"src".msg = "import from the top-level packages under src (api, daikin, main, settings), not through src"
+"src".msg = "import from the top-level packages under src (api, metrics, daikin, main, settings), not through src"
 
 [tool.importlinter]
 # src 直下の main.py と settings.py は package ではないので root にできない。
-# daikin から 2 つへの依存は、root の外のモジュールとして forbidden 契約で検査する。
-root_packages = ["api", "daikin"]
+# daikin・metrics から 2 つへの依存は、root の外のモジュールとして forbidden 契約で検査する。
+root_packages = ["api", "metrics", "daikin"]
 # 外部パッケージ (fastapi・starlette・requests・pydantic_settings) の直接の import も、protected・forbidden 契約で検査する。
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "api は daikin に依存し、daikin は api に依存しない"
+name = "api は metrics・daikin に、metrics は daikin に依存し、逆には依存しない"
 type = "layers"
 layers = [
   "api",
+  "metrics",
   "daikin",
 ]
 
@@ -151,9 +152,9 @@ source_modules = ["api"]
 forbidden_modules = ["main"]
 
 [[tool.importlinter.contracts]]
-name = "daikin は FastAPI 層の組み立て (main) と環境変数の設定 (settings) に依存しない"
+name = "daikin・metrics は FastAPI 層の組み立て (main) と環境変数の設定 (settings) に依存しない"
 type = "forbidden"
-source_modules = ["daikin"]
+source_modules = ["daikin", "metrics"]
 forbidden_modules = ["main", "settings"]
 
 [[tool.importlinter.contracts]]
@@ -178,21 +179,32 @@ layers = [
 exhaustive = true
 
 [[tool.importlinter.contracts]]
+name = "metrics の層は client から exposition・models、exceptions へ一方向に依存する"
+type = "layers"
+containers = ["metrics"]
+layers = [
+  "client",
+  "exposition | models",
+  "exceptions",
+]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
 name = "HTTP の framework を直接 import するのは api だけ (root の外の main は対象外)"
 type = "protected"
 protected_modules = ["fastapi", "starlette"]
 allowed_importers = ["api"]
 
 [[tool.importlinter.contracts]]
-name = "HTTP client を直接 import するのは daikin.client だけ"
+name = "HTTP client を直接 import するのは daikin.client と metrics.client だけ"
 type = "protected"
 protected_modules = ["requests"]
-allowed_importers = ["daikin.client"]
+allowed_importers = ["daikin.client", "metrics.client"]
 
 [[tool.importlinter.contracts]]
 name = "環境変数の読み込みは root の外の settings だけが行う"
 type = "forbidden"
-source_modules = ["api", "daikin"]
+source_modules = ["api", "metrics", "daikin"]
 forbidden_modules = ["pydantic_settings"]
 
 [tool.ty.environment]
@@ -220,7 +232,7 @@ collect_imported_tests = false
 # 依存の非推奨警告を見落とさない。
 filterwarnings = ["error"]
 # importlib: テストの import のために sys.path を書き換えない。
-# テストは worker ごとに API サーバーと fake の空気清浄機を 1 組起動して並列に走る (tests/conftest.py)。
+# テストは worker ごとに API サーバーと fake (空気清浄機、推移のテストでは Prometheus も) を起動して並列に走る (tests/conftest.py)。
 # worker を増やすほど起動 (pytest と uvicorn の 2 プロセス) が重なり、テスト本体の短縮を打ち消すので 4 までにする。
 # サーバーを自前で起動する遅いテストが一部の worker に偏らないよう、手の空いた worker が残りを引き取る worksteal で配る。
 addopts = [
