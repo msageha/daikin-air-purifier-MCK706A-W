@@ -161,10 +161,10 @@ description = "Docker イメージ daikin-mck706a-api:latest を build する"
 run = "docker build -t daikin-mck706a-api:latest ."
 
 [tasks.run-image]
-description = "Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す"
+description = "Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・PROMETHEUS_URL・TIMEOUT をそのまま渡す"
 depends = ["build-image"]
 # -e NAME (値なし) は設定されている変数だけを渡すので、未設定の任意項目にはアプリ (api/src/settings.py) の既定値が使われる
-run = "docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -p 8000:8000 -e DAIKIN_HOST -e TIMEOUT daikin-mck706a-api:latest"
+run = "docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -p 8000:8000 -e DAIKIN_HOST -e PROMETHEUS_URL -e TIMEOUT daikin-mck706a-api:latest"
 
 [tasks.check-image]
 description = "Docker イメージを build し、read-only・capability なしで起動して /api/health と web UI が応答するかを確かめる (CI の image job と同じ)。本体には接続しない"

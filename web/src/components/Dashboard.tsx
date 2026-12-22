@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { ControlGroup, Controls } from "@/components/controls";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { PowerCard } from "@/components/PowerCard";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { Spinner } from "@/components/Spinner";
@@ -145,6 +146,8 @@ export function Dashboard() {
           </div>
         </>
       )}
+      {/* 推移は本体ではなく記録先から読むので、本体の状態を読めなくても出す。 */}
+      <HistoryPanel />
     </main>
   );
 }

@@ -17,6 +17,11 @@ api/
       models.py    Course などの enum と、DeviceInfo / AirStatus などの応答モデル
       client.py    DaikinClient (通信、MCK706A のアドレス・プロパティパス・値の変換)
       exceptions.py
+    metrics/     Prometheus のメトリクスの定義と、Prometheus から読む推移 (FastAPI に依存しない)
+      exposition.py  メトリクスの名前と意味、AirStatus から text format への変換 (/api/metrics)
+      models.py      推移の応答モデル (History) と、Prometheus の query_range の応答の形
+      client.py      PrometheusClient (query_range で推移を読む。/api/history)
+      exceptions.py
     api/         FastAPI 層
       routes.py    endpoint
       schemas.py   request モデル
@@ -30,6 +35,7 @@ web/             web UI (Astro + React + Tailwind CSS)。静的ファイルに�
     api/client.ts  API の呼び出し。呼ぶ関数と型は API の OpenAPI から生成する (src/api/generated.ts)
     components/    画面の部品
     lib/terms.ts   コース・風量などの表示名と並び順、エラーの文 (選べる値は API の choices が決める)
+    lib/chart.ts   推移のグラフの座標・目盛り・線の計算
     pages/         ページと、API の /docs (Swagger UI) が読む swagger-ui-dist の配布物 (swagger-ui/[file].ts)
 ```
 
@@ -37,19 +43,26 @@ web/             web UI (Astro + React + Tailwind CSS)。静的ファイルに�
 flowchart TB
     main[main.py] --> api
     main --> daikin
+    main --> metrics
     main --> settings[settings.py]
     subgraph api [api]
         routes --> schemas & service
         web
     end
+    subgraph metrics [metrics]
+        mclient[client] --> exposition & mmodels[models]
+        exposition & mmodels --> mexceptions[exceptions]
+    end
     subgraph daikin [daikin]
         client --> protocol & models
         protocol & models --> exceptions
     end
+    api --> metrics
     api --> daikin
+    metrics --> daikin
 ```
 
-`api` から `daikin` への向きと各パッケージの中の層の向き (上の層は間の層を飛ばして下の層を import してもよい)、`daikin` が `main`・`settings` を、`api` が `main` を import しないこと、fastapi・starlette を直接 import できるのは `api`、requests は `daikin.client` だけで、`api`・`daikin` が pydantic_settings を import しないことは、`mise run lint` が `api/pyproject.toml` の `[tool.importlinter]` に従って検査します。`main.py` と `settings.py` 自身の import は検査されません。`api`・`daikin` の直下にモジュールを足したら、`[tool.importlinter]` の `exhaustive = true` の契約の `layers` にも足します (足さないと検査が失敗する)。
+`api` → `metrics` → `daikin` の向きと各パッケージの中の層の向き (上の層は間の層を飛ばして下の層を import してもよい)、`daikin`・`metrics` が `main`・`settings` を、`api` が `main` を import しないこと、fastapi・starlette を直接 import できるのは `api`、requests は `daikin.client` と `metrics.client` だけで、`api`・`metrics`・`daikin` が pydantic_settings を import しないことは、`mise run lint` が `api/pyproject.toml` の `[tool.importlinter]` に従って検査します。`main.py` と `settings.py` 自身の import は検査されません。`api`・`metrics`・`daikin` の直下にモジュールを足したら、`[tool.importlinter]` の `exhaustive = true` の契約の `layers` にも足します (足さないと検査が失敗する)。
 
 ### web UI
 

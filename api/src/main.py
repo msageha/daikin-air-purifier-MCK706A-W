@@ -12,6 +12,7 @@ from daikin import (
     DaikinError,
     DaikinUnsupportedError,
 )
+from metrics import PrometheusClient, PrometheusConnectionError, PrometheusError
 from settings import settings
 
 
@@ -21,6 +22,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         DaikinClient(str(settings.daikin_host), timeout=settings.timeout)
     )
     app.state.daikin = service
+    app.state.prometheus = (
+        None
+        if settings.prometheus_url is None
+        else PrometheusClient(str(settings.prometheus_url), timeout=settings.timeout)
+    )
     try:
         yield
     finally:
@@ -73,6 +79,18 @@ async def unsupported_error_handler(
 @app.exception_handler(DaikinError)
 async def daikin_error_handler(_: Request, exc: DaikinError) -> JSONResponse:
     return JSONResponse(status_code=502, content={"detail": str(exc), "rsc": exc.rsc})
+
+
+@app.exception_handler(PrometheusConnectionError)
+async def prometheus_connection_error_handler(
+    _: Request, exc: PrometheusConnectionError
+) -> JSONResponse:
+    return JSONResponse(status_code=504, content={"detail": str(exc)})
+
+
+@app.exception_handler(PrometheusError)
+async def prometheus_error_handler(_: Request, exc: PrometheusError) -> JSONResponse:
+    return JSONResponse(status_code=502, content={"detail": str(exc)})
 
 
 app.mount("/static", WebFiles())

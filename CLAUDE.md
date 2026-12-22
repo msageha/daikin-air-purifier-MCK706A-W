@@ -30,7 +30,7 @@ Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mi
   - hadolint: `.hadolint.yaml` の `ignored` (Dockerfile 内の `# hadolint ignore=` は無効)。Dockerfile の `LABEL` を足すときは `.hadolint.yaml` の `label-schema` にも足す。
   - typos: `typos.toml`。
   - jactionlint・zizmor: 指摘は workflow を直して解消し、直せない誤検知だけを理由を添えた ignore コメントか `.github/jactionlint.yaml` で除外する。
-- `src/` の下は `api` (FastAPI 層)・`daikin` (本体の API のクライアント)・`main.py`・`settings.py` をトップレベルの名前で import する (`src.` は付けない)。層の依存は `pyproject.toml` の `[tool.importlinter]` が検査する。`api` → `daikin` の向きにだけ依存し、`daikin` は `main`・`settings` を、`api` は `main` を import しない。fastapi・starlette は `api` (と検査の外の `main`)、requests は `daikin.client` だけが直接 import でき、`api`・`daikin` は pydantic_settings を import しない。`api`・`daikin` の直下にモジュールを足したら、`exhaustive = true` の契約の `layers` にも足す。
+- `src/` の下は `api` (FastAPI 層)・`metrics` (Prometheus のメトリクスの定義と、Prometheus から読む推移)・`daikin` (本体の API のクライアント)・`main.py`・`settings.py` をトップレベルの名前で import する (`src.` は付けない)。層の依存は `pyproject.toml` の `[tool.importlinter]` が検査する。`api` → `metrics` → `daikin` の向きにだけ依存し、`daikin`・`metrics` は `main`・`settings` を、`api` は `main` を import しない。fastapi・starlette は `api` (と検査の外の `main`)、requests は `daikin.client` と `metrics.client` だけが直接 import でき、`api`・`metrics`・`daikin` は pydantic_settings を import しない。`api`・`metrics`・`daikin` の直下にモジュールを足したら、`exhaustive = true` の契約の `layers` にも足す。
 - `.gitignore` はホワイトリスト方式。新しいファイルを追跡するときは対応する `!` の行を追記する。
 - ツールは `mise.toml` に exact version で pin し、変更したら `mise lock` で `mise.lock` を追従させる。`Dockerfile` は node・pnpm・uv を `mise.lock` から入れるので、版は `mise.toml` だけで決まる。Python の依存は `pyproject.toml` と `uv.lock` で固定し、`uv run --locked` で実行する。Python 本体の minor は `.python-version` で固定し、Renovate の対象外。
 - Web UI の依存は `web/package.json` と `web/pnpm-lock.yaml` で固定し、`web/pnpm-workspace.yaml` の `minimumReleaseAge` で公開から 7 日未満の版を入れない。
@@ -41,6 +41,7 @@ Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mi
 
 - 本体への通信は `src/api/service.py` の `DaikinService` がプロセス内の lock で 1 件ずつ直列化し、同時に来た同じ読み取りを 1 回にまとめる。uvicorn は worker 1 つで運用する。
 - 認証は無く、LAN 内からの利用を前提にする。状態を変える endpoint は POST で JSON の本文を受け取る形にする。別のサイトのページが JSON の Content-Type で送る要求はブラウザが preflight で止め (このサーバーは CORS を許可しない)、preflight の要らない Content-Type の本文は FastAPI が JSON として解析せず 422 にするので、本文の無い POST や GET の endpoint は別のサイトから操作できてしまう。
-- `daikin/` は FastAPI 非依存のまま保つ。`daikin` の例外から HTTP status への変換は `main.py` の exception handler で行う。
+- `daikin/`・`metrics/` は FastAPI 非依存のまま保つ。両者の例外から HTTP status への変換は `main.py` の exception handler で行う。
 - 設定は `settings.py` (pydantic-settings) で環境変数から読み、`.env` は読まない。必須は `DAIKIN_HOST` だけで、手元では git 管理外の `mise.local.toml` の `[env]` に書く。
+- 推移 (`/api/history`) は、このサーバーが `/api/metrics` で出したメトリクスを、それを scrape している Prometheus (`PROMETHEUS_URL`) から名前で読み戻す。メトリクスの名前と意味は `metrics/exposition.py` が決め、Prometheus 側の job・ラベル・exporter の設定には依存しない。`PROMETHEUS_URL` は任意で、未設定なら `/api/history` は 404 で、web UI は推移を出さない。推移をこのサーバーに保存しない。
 - 実機の状態を変える操作 (`POST /api/power`・`/api/humidify`・`/api/course`・`/api/fan-speed`・`/api/humidity-setting`・`/api/write`) は指示があるときだけ送る。`/api/write` は値の範囲を検査せず、範囲外の値を書くと、`/api/status` が解釈するプロパティなら以降の `/api/status` が 502 になる。

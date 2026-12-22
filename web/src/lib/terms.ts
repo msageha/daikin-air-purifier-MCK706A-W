@@ -1,5 +1,5 @@
 import { ApiError } from "@/api/fetcher";
-import type { Course, FanSpeed, HumiditySetting } from "@/api/generated";
+import { type Course, type FanSpeed, HistoryRange, type HumiditySetting } from "@/api/generated";
 
 const HTTP_CONFLICT = 409;
 const HTTP_BAD_GATEWAY = 502;
@@ -39,6 +39,13 @@ const HUMIDITY_SETTING_LABELS: Record<HumiditySetting, string | null> = {
   continuous: "連続",
 };
 
+const HISTORY_RANGE_LABELS: Record<HistoryRange, string> = {
+  "6h": "6 時間",
+  "24h": "24 時間",
+  "7d": "7 日",
+  "30d": "30 日",
+};
+
 /** values を、表示名の表に並ぶ順の選択肢にする。 */
 function choicesOf<T extends string>(
   labels: Record<T, string | null>,
@@ -69,6 +76,13 @@ export function humiditySettingChoices(
   settings: readonly HumiditySetting[],
 ): Choice<HumiditySetting>[] {
   return choicesOf(HUMIDITY_SETTING_LABELS, settings);
+}
+
+export function historyRangeChoices(): Choice<HistoryRange>[] {
+  return Object.values(HistoryRange).map((value) => ({
+    value,
+    label: HISTORY_RANGE_LABELS[value],
+  }));
 }
 
 export function courseLabel(course: Course): string {
@@ -113,5 +127,20 @@ export function describeError(error: unknown, operation: "read" | "write"): stri
       return operation === "write"
         ? "操作を受け付けられませんでした。画面を読み込み直してください。"
         : "状態を読み取れませんでした。画面を読み込み直してください。";
+  }
+}
+
+/** 推移の読み取りの失敗を文にする。502・504 は本体ではなく、推移を記録している Prometheus とのやり取りの失敗。 */
+export function describeHistoryError(error: unknown): string {
+  if (!(error instanceof ApiError) || error.status === 0) {
+    return describeError(error, "read");
+  }
+  switch (error.status) {
+    case HTTP_BAD_GATEWAY:
+      return "推移の記録を読み取れませんでした。記録しているサーバー (Prometheus) の状態を確かめてください。";
+    case HTTP_GATEWAY_TIMEOUT:
+      return "推移の記録に接続できません。記録しているサーバー (Prometheus) が動いているか確かめてください。";
+    default:
+      return "推移を読み取れませんでした。画面を読み込み直してください。";
   }
 }

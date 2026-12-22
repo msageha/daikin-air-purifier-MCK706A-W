@@ -10,22 +10,26 @@ flowchart LR
     browser["ブラウザ (web UI)"] -- "HTTP /static/*・/api/*" --> server["このサーバー"]
     client["クライアント<br>(curl・Home Assistant など)"] -- "HTTP /api/*" --> server
     server -- "POST /dsiot/multireq" --> unit["MCK706A 本体"]
+    prometheus["Prometheus (任意)"] -- "GET /api/metrics" --> server
+    server -- "GET /api/v1/query_range (推移)" --> prometheus
 ```
 
 | できること | 対象                                                                  |
 | ---------- | --------------------------------------------------------------------- |
 | 読み取り   | 温度・湿度、PM2.5 / ホコリ / ニオイのレベル、運転状態、お手入れサイン |
 | 操作       | 電源、加湿の ON/OFF、コース、風量、湿度設定                           |
+| 推移       | 温度・湿度・空気の汚れのグラフ (記録は Prometheus が持つ。任意)       |
 
 ## 起動
 
 本体を Wi-Fi に接続し (公式アプリの初期設定で行う)、本体の IP アドレスをルーターの接続機器の一覧などで確かめておきます。
 このリポジトリを clone し、そのディレクトリで、本体の URL を環境変数 `DAIKIN_HOST` に設定して起動します。
 
-| 環境変数      | 必須 | 意味                                       |
-| ------------- | ---- | ------------------------------------------ |
-| `DAIKIN_HOST` | ○    | 本体の URL (例: `http://192.168.1.100`)    |
-| `TIMEOUT`     |      | 本体への通信のタイムアウト秒数 (既定 `10`) |
+| 環境変数         | 必須 | 意味                                                                                 |
+| ---------------- | ---- | ------------------------------------------------------------------------------------ |
+| `DAIKIN_HOST`    | ○    | 本体の URL (例: `http://192.168.1.100`)                                              |
+| `PROMETHEUS_URL` |      | 推移を読む Prometheus の URL (例: `http://prometheus:9090`)。「[推移](#推移)」を参照 |
+| `TIMEOUT`        |      | 本体と Prometheus への通信のタイムアウト秒数 (既定 `10`)                             |
 
 [mise](https://mise.jdx.dev/) を使います。
 
@@ -46,7 +50,7 @@ DAIKIN_HOST = "http://192.168.1.100"
 | ソースから (ソースの変更で再起動) | `mise run build-web` の後に `mise run dev`   | 起動したマシンだけ (`127.0.0.1`)              |
 | Docker (Docker が必要)            | `mise run run-image` (image の build も行う) | LAN 内のほかの機器からも (ホストの port 8000) |
 
-起動したら http://127.0.0.1:8000/ で web UI を開けます。状態は 10 秒ごとに読み直します。http://127.0.0.1:8000/docs (Swagger UI) では全 endpoint を試せます。
+起動したら http://127.0.0.1:8000/ で web UI を開けます。状態は 10 秒ごとに、推移は 1 分ごとに読み直します。http://127.0.0.1:8000/docs (Swagger UI) では全 endpoint を試せます。
 
 サーバーは本体への通信を 1 件ずつ順に送ります。この制御は 1 つのプロセスの中でしか効かないので、uvicorn の worker を増やしたり、1 台の本体に複数のサーバーをつないだりしないでください (上のどちらの起動方法も worker 1 つで動きます)。
 
@@ -150,6 +154,32 @@ curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json
 
 操作の要求がこのサーバーに届いた後に `/api/status` を読むと、操作の後の状態が返ります。操作の応答を待たずに (タイムアウトの後などに) 読んでも、操作が終わってから本体を読みます。書き込み先を指定して今の運転の側以外に書いた値は、`settings` で確かめます (「[指定できる値](#指定できる値)」)。
 
+### 推移
+
+このサーバーは推移を保存しません。`/api/metrics` が今のセンサー値を Prometheus の text format で返すので、Prometheus にそれを scrape させ、その Prometheus の URL を `PROMETHEUS_URL` に設定すると、`/api/history` と web UI がその記録から推移を読みます。`PROMETHEUS_URL` が無ければ `/api/history` は 404 を返し、web UI は推移を出しません (ほかの機能はそのまま使えます)。
+
+```yaml
+# Prometheus の scrape の設定の例
+scrape_configs:
+  - job_name: daikin
+    scrape_interval: 1m
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["192.168.1.10:8000"] # このサーバー
+```
+
+| メトリクス                   | 内容                                 |
+| ---------------------------- | ------------------------------------ |
+| `daikin_temperature_celsius` | 室温 (℃)                             |
+| `daikin_humidity_percent`    | 相対湿度 (%)                         |
+| `daikin_pm25_level`          | PM2.5 の汚れの段階 (0 = きれい 〜 5) |
+| `daikin_dust_level`          | ホコリの汚れの段階 (0 = きれい 〜 5) |
+| `daikin_odor_level`          | ニオイの強さの段階 (0 = なし 〜 5)   |
+
+本体が値を返さなかったメトリクスは sample を出しません。本体に接続できないときは `/api/metrics` が 502 / 504 を返すので、その scrape は失敗します (Prometheus の `up` が 0 になる)。
+
+`/api/history?range=24h` (`range` は `6h`・`24h`・`7d`・`30d`) は、各メトリクスの推移を 360 点前後で返します。各点は、その時刻までの点の間隔 (5 分未満なら 5 分) の平均です。scrape の間隔は 5 分以下にしてください (長いと、短い期間の推移が途切れます)。推移はメトリクスを名前だけで探し、job やラベルを区別せずに 1 本にまとめます (同じ時刻に複数の値があれば大きい方)。同じ本体を job やラベルを変えて scrape し直しても記録がつながる一方、1 つの Prometheus で複数台を記録すると台を区別できません。遡れる期間は Prometheus の保持期間までです。
+
 ### Endpoint
 
 | Method | Path                    | 内容                                                                              |
@@ -157,6 +187,8 @@ curl -X POST http://127.0.0.1:8000/api/course -H 'Content-Type: application/json
 | GET    | `/api/health`           | サーバーの状態と接続先 (本体には通信しない)                                       |
 | GET    | `/api/info`             | 機器情報 (名前・MAC アドレス・ファームウェア・接続中の Wi-Fi 等)                  |
 | GET    | `/api/status`           | 運転状態とセンサー値                                                              |
+| GET    | `/api/metrics`          | センサー値 (Prometheus の text format)                                            |
+| GET    | `/api/history`          | センサー値の推移 (`PROMETHEUS_URL` の Prometheus から読む)                        |
 | POST   | `/api/power`            | 電源 (`{"on": true}`)                                                             |
 | POST   | `/api/humidify`         | 加湿 + 空気清浄 / 空気清浄のみの切り替え (`{"on": true}` で加湿あり)              |
 | POST   | `/api/course`           | コース (`{"course": "smart"}`。書き込み先の `humidify` を指定できる)              |
@@ -213,10 +245,13 @@ sequenceDiagram
 
 | Status | 原因                                                                                         | 対処                                                                              |
 | ------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 404    | (`/api/history`) `PROMETHEUS_URL` が設定されていない                                         | 「[推移](#推移)」の設定をする                                                     |
 | 409    | 本体が対応していない値か、今の運転状態では選べない値                                         | 「指定できる値」の条件を確かめる                                                  |
 | 422    | リクエストの形式の誤り (未知の値・未知の項目、`/api/write` の `confirm` の欠落など)          | `detail` の内容に従ってリクエストを直す                                           |
 | 502    | 本体がエラーを返したか、応答を解釈できない (`detail` と、本体が返していれば結果コード `rsc`) | 操作は本体に反映されている場合があるので、`/api/status` か `/api/tree` で確かめる |
 | 504    | 本体に接続できない (タイムアウト・接続拒否)                                                  | `DAIKIN_HOST` と、本体の電源・Wi-Fi を確かめる                                    |
+
+`/api/history` の 502 / 504 は、本体ではなく Prometheus の失敗です (502 はエラーの応答か解釈できない応答、504 は接続できない)。`PROMETHEUS_URL` と Prometheus の状態を確かめてください。
 
 `/api/write` は値の範囲を検査しません。本体は範囲外の値もそのまま保存し、このサーバーが解釈できない値が `course`・`fan_speed`・`humidity_setting` を決めるプロパティなどに入ると、以降の `/api/status` が 502 になります (それ以外のコース・風量・湿度設定は `settings` で `null` になります)。その場合は `/api/tree` で該当するプロパティを探し、対応する操作の endpoint か `/api/write` で正しい値に戻してください。本体の API とプロパティの対応は [docs/dsiot.md](docs/dsiot.md) にあります。
 
@@ -363,7 +398,7 @@ API の OpenAPI から、web UI が API を呼ぶ関数と型 (web/src/api/gener
 
 - **Usage:** `run-image`
 
-Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・TIMEOUT をそのまま渡す
+Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・PROMETHEUS_URL・TIMEOUT をそのまま渡す
 
 ## `test`
 
