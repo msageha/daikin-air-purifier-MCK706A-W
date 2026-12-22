@@ -29,7 +29,7 @@ api/
       web.py       web UI のビルド結果 (static/) の配信
     settings.py  環境変数の読み込み
     main.py      FastAPI アプリ、セキュリティヘッダの middleware、例外から HTTP status への対応
-  tests/         機能ごとの e2e テスト (API サーバーを起動し、fake の空気清浄機につなぐ)
+  tests/         機能ごとの e2e テスト (API サーバーを起動し、fake の空気清浄機と fake の Prometheus につなぐ)
 web/             web UI (Astro + React + Tailwind CSS)。静的ファイルにビルドする
   src/
     api/client.ts  API の呼び出し。呼ぶ関数と型は API の OpenAPI から生成する (src/api/generated.ts)

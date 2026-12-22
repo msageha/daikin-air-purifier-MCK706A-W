@@ -1,13 +1,15 @@
 """
-e2e テストの実行環境: dsiot の multireq を話す fake の空気清浄機と、それに接続した API サーバー。
+e2e テストの実行環境: dsiot の multireq を話す fake の空気清浄機、推移の記録を返す fake の Prometheus と、それらに接続した API サーバー。
 
 fake は docs/dsiot.md「リクエストとレスポンス」の形 (`POST /dsiot/multireq` の `requests` 配列、op=2 の読み取り・op=3 の書き込み、
 `rsc` の結果コード) で応答し、書き込みを自分のプロパティツリーに反映する。実機と同じく `md.mx` の範囲外の値も
 拒否せずに保存する。
 """
 
+import bisect
 import copy
 import json
+import math
 import os
 import re
 import signal
@@ -15,12 +17,13 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, NamedTuple, override
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 
@@ -41,7 +44,7 @@ _PT_WRITE_LEAF = 3
 
 
 class HttpReply(NamedTuple):
-    """本体が返す HTTP 応答そのもの。"""
+    """fake が返す HTTP 応答そのもの。"""
 
     status: int
     content_type: str
@@ -217,7 +220,7 @@ class FakeUnit:
                     return
                 # 応答を待たずに切断したクライアント (タイムアウトした API サーバー) への書き込みは失敗する。
                 with suppress(BrokenPipeError, ConnectionResetError):
-                    self._reply(reply)
+                    _send_reply(self, reply=reply)
 
             def _build_reply(self, raw_body: bytes) -> HttpReply | None:
                 """本体の応答。到達できない本体を模すときは None。"""
@@ -228,13 +231,6 @@ class FakeUnit:
                 if (reply := unit.reply) is not None:
                     return reply
                 return HttpReply.json(unit._multireq(raw_body))
-
-            def _reply(self, reply: HttpReply) -> None:
-                self.send_response(reply.status)
-                self.send_header("Content-Type", reply.content_type)
-                self.send_header("Content-Length", str(len(reply.body)))
-                self.end_headers()
-                self.wfile.write(reply.body)
 
             @override
             def log_message(self, format: str, *args: Any) -> None:
@@ -286,6 +282,159 @@ def _find(root: dict[str, Any], *, names: list[str]) -> dict[str, Any] | None:
         else:
             return None
     return None if "pch" in node else node
+
+
+def _send_reply(handler: BaseHTTPRequestHandler, *, reply: HttpReply) -> None:
+    handler.send_response(reply.status)
+    handler.send_header("Content-Type", reply.content_type)
+    handler.send_header("Content-Length", str(len(reply.body)))
+    handler.end_headers()
+    handler.wfile.write(reply.body)
+
+
+_QUERY_RANGE = "/api/v1/query_range"
+# API サーバーが推移を読む問い合わせの 1 項。項は " or " でつながる。
+_HISTORY_TERM_RE = re.compile(
+    r"label_replace\(max\(avg_over_time\((?P<name>\w+)\[(?P<window>\d+)s\]\)\), "
+    r'"(?P<label>\w+)", "(?P<value>\w+)", "", ""\)'
+)
+# PROMETHEUS_URL に含める認証情報。fake は認証を確かめないが、API の応答に出ないことをテストが確かめる。
+PROMETHEUS_PASSWORD = "prometheus-password"  # noqa: S105 - テスト用のダミーの値
+
+
+class Series(NamedTuple):
+    """Prometheus が記録した 1 つの系列。"""
+
+    labels: Mapping[str, str]
+    # (UNIX 時刻 (秒), 値) の、時刻の昇順の並び。
+    samples: Sequence[tuple[float, float]]
+
+
+class FakePrometheus:
+    """
+    Prometheus の HTTP API のうち、`GET /api/v1/query_range` だけを話す fake。
+
+    `series` (メトリクス名 → 記録した系列) を記録として持つ。評価できる問い合わせは、API サーバーが推移を読む形
+    (`label_replace(max(avg_over_time(<名前>[<秒>s])), "<ラベル>", "<値>", "", "")` を ` or ` でつないだもの)
+    だけで、Prometheus と同じ意味で評価する: 各時刻 t で系列ごとに (t - 区間, t] の sample の平均を取り、
+    その最大 (NaN はほかに値があれば除く) を、sample が無い時刻は除いて返す。PromQL の一般の評価は持たないので、
+    ほかの形の問い合わせには 400 の bad_data を返す (API サーバーの問い合わせの形を変えたら、ここも合わせる)。
+    `reply` を設定すると要求を解釈せずその応答を返し、`reachable` を False にすると応答せずに切断する。
+    `last_body` は直前に評価して返した応答の本文。
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_class())
+        self._server.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self._server.server_port}"
+        self.series: dict[str, list[Series]] = {}
+        self.reply: HttpReply | None = None
+        self.reachable = True
+        self.last_body: dict[str, Any] | None = None
+
+    @classmethod
+    @contextmanager
+    def serve(cls) -> Generator[FakePrometheus]:
+        prometheus = cls()
+        thread = threading.Thread(target=prometheus._server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield prometheus
+        finally:
+            prometheus._server.shutdown()
+            prometheus._server.server_close()
+
+    def reset(self) -> None:
+        """記録と、設定した応答を消す。"""
+        with self._lock:
+            self.series = {}
+            self.reply = None
+            self.reachable = True
+            self.last_body = None
+
+    def _query_range(self, path: str) -> HttpReply:
+        url = urlsplit(path)
+        if url.path != _QUERY_RANGE:
+            return HttpReply(404, "text/plain", b"not found")
+        params = {name: values[0] for name, values in parse_qs(url.query).items()}
+        terms = [_HISTORY_TERM_RE.fullmatch(t) for t in params["query"].split(" or ")]
+        if not all(terms):
+            return HttpReply.json(
+                {
+                    "status": "error",
+                    "errorType": "bad_data",
+                    "error": "unsupported query",
+                },
+                status=400,
+            )
+        # Prometheus と同じく、ミリ秒に丸めた時刻で評価する。
+        start, end, step = (
+            round(float(params[name]) * 1000) for name in ("start", "end", "step")
+        )
+        times = [(start + k * step) / 1000 for k in range((end - start) // step + 1)]
+        with self._lock:
+            result = [
+                series
+                for term in terms
+                if term is not None
+                and (series := self._evaluate(term, times=times))["values"]
+            ]
+            self.last_body = {
+                "status": "success",
+                "data": {"resultType": "matrix", "result": result},
+            }
+            return HttpReply.json(self.last_body)
+
+    def _evaluate(self, term: re.Match[str], *, times: list[float]) -> dict[str, Any]:
+        window = int(term["window"])
+        recorded = [
+            ([at for at, _ in s.samples], [value for _, value in s.samples])
+            for s in self.series.get(term["name"], [])
+        ]
+        values: list[list[Any]] = []
+        for at in times:
+            averages = []
+            for sample_times, sample_values in recorded:
+                lo = bisect.bisect_right(sample_times, at - window)
+                hi = bisect.bisect_right(sample_times, at)
+                if lo < hi:
+                    averages.append(sum(sample_values[lo:hi]) / (hi - lo))
+            if averages:
+                finite = [a for a in averages if not math.isnan(a)]
+                value = max(finite) if finite else math.nan
+                values.append([at, _prometheus_float(value)])
+        return {"metric": {term["label"]: term["value"]}, "values": values}
+
+    def _handler_class(self) -> type[BaseHTTPRequestHandler]:
+        prometheus = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if not prometheus.reachable:
+                    # 応答を返さずに切断し、到達できない Prometheus を模す。
+                    self.close_connection = True
+                    return
+                reply = prometheus.reply
+                if reply is None:
+                    reply = prometheus._query_range(self.path)
+                with suppress(BrokenPipeError, ConnectionResetError):
+                    _send_reply(self, reply=reply)
+
+            @override
+            def log_message(self, format: str, *args: Any) -> None:
+                pass
+
+        return Handler
+
+
+def _prometheus_float(value: float) -> str:
+    """Prometheus の HTTP API が sample の値を書く形 (NaN・±Inf は NaN・+Inf・-Inf)。"""
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "+Inf" if value > 0 else "-Inf"
+    return repr(value)
 
 
 class Api:
@@ -380,6 +529,14 @@ class Stack:
     """fake の空気清浄機と、それに接続した API サーバー。"""
 
     unit: FakeUnit
+    api: Api
+
+
+@dataclass(frozen=True)
+class HistoryStack:
+    """fake の Prometheus と、そこから推移を読む API サーバー。"""
+
+    prometheus: FakePrometheus
     api: Api
 
 
