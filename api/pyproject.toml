@@ -2,7 +2,7 @@
 name = "daikin-mck706a-api"
 version = "0.1.0"
 description = "FastAPI wrapper around the local dsiot API of the Daikin MCK706A air purifier"
-license = "MIT"
+license = "AGPL-3.0-only"
 requires-python = ">=3.14"
 dependencies = [
   # 下限は `type` 文の alias に包んだ Depends を解釈する版。
