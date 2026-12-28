@@ -145,7 +145,7 @@ Dockerfile に `LABEL` を足すときは、`.hadolint.yaml` の `label-schema` 
 
 commit 時の hook がファイルを書き換えると commit は失敗します。差分を確かめて stage し直し、commit し直します。push 時の hook は push する commit ではなく作業ツリーを検査するので、最終的な判定は PR の CI が行います。CI では git hooks を登録しません。
 
-hook の zizmor と arbitre は offline の検査だけを行い、online の検査 (impostor-commit など) は CI の `prek` job が token を渡して行います。ローカルで CI と同じ範囲を監査するには次を実行します。
+hook の zizmor と arbitre は offline の検査だけを行い、online の検査 (impostor-commit など) は CI の `actions-lint` job が token を渡して行います。ローカルで CI と同じ範囲を監査するには次を実行します。
 
 ```sh
 ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise exec zizmor -- zizmor --persona auditor --strict-collection .
@@ -183,7 +183,8 @@ ZIZMOR_GITHUB_TOKEN=$(gh auth token) mise exec zizmor -- zizmor --persona audito
 
 `.github/workflows/ci.yaml` と `pr-title.yaml` は pull request で次の job を並列に実行します。job の `name` が required status check の名前になり、[msageha/.github](https://github.com/msageha/.github) の reusable workflow を呼ぶ job は `<呼び出し側の job の name> / <本体の job の name>` になります。
 
-- `prek`: `mise run pre-commit` で全ファイルに commit 時の hook (commit message と `no-commit-to-branch` を除く) を実行し、zizmor と arbitre を online の検査込みで実行します。`lint` hook は `uv run --locked` で動くため、`api/uv.lock` と `api/pyproject.toml` の不整合もここで失敗します。
+- `prek`: `mise run pre-commit` で全ファイルに commit 時の hook (commit message と `no-commit-to-branch` を除く) を実行します。`lint` hook は `uv run --locked` で動くため、`api/uv.lock` と `api/pyproject.toml` の不整合もここで失敗します。
+- `actions-lint / zizmor`・`actions-lint / arbitre`: zizmor と arbitre を online の検査込みで実行します (`reusable-actions-lint.yaml`)。
 - `gitleaks / gitleaks`: コミット履歴全体のシークレットスキャン (`reusable-gitleaks.yaml`)。
 - `pr-title / pr-title`: PR タイトルと、squash merge で付く ` (#<番号>)` を足したタイトルを、`.config/commitlint.config.mjs` の規則で検査します (`reusable-pr-title.yaml`)。
 - `verify`: `mise run test` でテストを実行します。
@@ -240,6 +241,8 @@ gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
       "strict_required_status_checks_policy": false,
       "required_status_checks": [
         {"context": "prek", "integration_id": 15368},
+        {"context": "actions-lint / zizmor", "integration_id": 15368},
+        {"context": "actions-lint / arbitre", "integration_id": 15368},
         {"context": "gitleaks / gitleaks", "integration_id": 15368},
         {"context": "pr-title / pr-title", "integration_id": 15368},
         {"context": "verify", "integration_id": 15368},
