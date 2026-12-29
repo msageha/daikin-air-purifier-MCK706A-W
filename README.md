@@ -25,11 +25,12 @@ flowchart LR
 本体を Wi-Fi に接続し (公式アプリの初期設定で行う)、本体の IP アドレスをルーターの接続機器の一覧などで確かめておきます。
 このリポジトリを clone し、そのディレクトリで、本体の URL を環境変数 `DAIKIN_HOST` に設定して起動します。
 
-| 環境変数         | 必須 | 意味                                                                                 |
-| ---------------- | ---- | ------------------------------------------------------------------------------------ |
-| `DAIKIN_HOST`    | ○    | 本体の URL (例: `http://192.168.1.100`)                                              |
-| `PROMETHEUS_URL` |      | 推移を読む Prometheus の URL (例: `http://prometheus:9090`)。「[推移](#推移)」を参照 |
-| `TIMEOUT`        |      | 本体と Prometheus への通信のタイムアウト秒数 (既定 `10`)                             |
+| 環境変数         | 必須 | 意味                                                                                                                                                               |
+| ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DAIKIN_HOST`    | ○    | 本体の URL (例: `http://192.168.1.100`)                                                                                                                            |
+| `PROMETHEUS_URL` |      | 推移を読む Prometheus の URL (例: `http://prometheus:9090`)。「[推移](#推移)」を参照                                                                               |
+| `TIMEOUT`        |      | 本体と Prometheus への通信のタイムアウト秒数 (既定 `10`)                                                                                                           |
+| `ALLOWED_HOSTS`  |      | IP アドレスと `localhost` のほかに受け付ける、このサーバーの URL のホスト名 (例: `daikin.local`)。`,` で区切り、port と scheme は付けない。「[注意](#注意)」を参照 |
 
 [mise](https://mise.jdx.dev/) を使います。
 
@@ -245,6 +246,7 @@ sequenceDiagram
 
 | Status | 原因                                                                                         | 対処                                                                              |
 | ------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 400    | URL のホスト名が、IP アドレス・`localhost`・`ALLOWED_HOSTS` のどれでもない                   | その名前を `ALLOWED_HOSTS` に足すか、IP アドレスで接続する                        |
 | 404    | (`/api/history`) `PROMETHEUS_URL` が設定されていない                                         | 「[推移](#推移)」の設定をする                                                     |
 | 409    | 本体が対応していない値か、今の運転状態では選べない値                                         | 「指定できる値」の条件を確かめる                                                  |
 | 422    | リクエストの形式の誤り (未知の値・未知の項目、`/api/write` の `confirm` の欠落など)          | `detail` の内容に従ってリクエストを直す                                           |
@@ -258,6 +260,7 @@ sequenceDiagram
 ## 注意
 
 - 認証はありません。本体と、Docker で起動したこのサーバーは、LAN 内の誰でも読み書きできます。LAN の外に公開するときは、認証を持つ reverse proxy を手前に置き、このサーバーの port には proxy からしか届かないようにしてください。web UI は `/static/` と `/api/` をホストの直下に置く前提なので、proxy ではパスを前置せずに (`/daikin/` などのサブパスの下ではなく) 公開してください。
+- ホスト名が IP アドレス・`localhost`・`ALLOWED_HOSTS` のどれでもない URL への要求は 400 で断ります。DNS rebinding (攻撃者のドメインをこのサーバーの IP アドレスに向け、LAN 内のブラウザで開いた攻撃者のページから、このサーバーを同じ origin として操作する攻撃) を防ぐためです。名前 (`daikin.local` や、ほかのコンテナから見たコンテナ名等) で接続するなら、その名前を環境変数 `ALLOWED_HOSTS` に書きます。reverse proxy を置くときは、`Host` をブラウザが送ったまま転送し (nginx なら `proxy_set_header Host $http_host;`)、その公開名を書いてください。
 - 動作を確かめたのは MCK706A (ファームウェア `3_15_0`) だけです。ファームウェアの更新で本体の API が変わる可能性があります。
 
 ## 開発
@@ -400,7 +403,7 @@ API の OpenAPI から、web UI が API を呼ぶ関数と型 (web/src/api/gener
 
 - **Usage:** `run-image`
 
-Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・PROMETHEUS_URL・TIMEOUT をそのまま渡す
+Docker イメージを build し、root filesystem を read-only にして capability をすべて外した状態で port 8000 で起動する。環境変数 DAIKIN_HOST・PROMETHEUS_URL・TIMEOUT・ALLOWED_HOSTS をそのまま渡す
 
 ## `test`
 
