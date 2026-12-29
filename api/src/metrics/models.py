@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class HistoryRange(StrEnum):
-    """推移を読む期間 (今から遡る長さ)。"""
+    """推移を読む期間の長さ。"""
 
     HOURS_6 = "6h"
     HOURS_24 = "24h"

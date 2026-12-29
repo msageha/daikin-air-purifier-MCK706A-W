@@ -196,9 +196,9 @@ def _states_with_undecodable_setting(
     """
     state = draw(_unit_states())
     state["humidify"] = humidify = draw(st.booleans())
-    side = {False: "purify", True: "humidify"}[not humidify]
+    other_side = "purify" if humidify else "humidify"
     settings = {
-        ("fan_speeds", side): (dsiot.FAN_SPEED[not humidify], 1, dsiot.FAN_SPEEDS)
+        ("fan_speeds", other_side): (dsiot.FAN_SPEED[not humidify], 1, dsiot.FAN_SPEEDS)
     }
     if humidify:
         settings["courses", "purify"] = (dsiot.COURSE[False], 2, dsiot.COURSES)
@@ -361,37 +361,48 @@ def test_status_with_value_the_server_cannot_decode_is_502(
     assert response.status_code == 502
 
 
-# mck706a_status の状態 (空気清浄のみの運転) で /api/status の項目を決めるプロパティと、そのバイト数。
+# 運転の側によらず /api/status の項目を決めるプロパティ (加湿側のコースが manual のとき) と、そのバイト数。
 _VALUE_LENGTHS = {
     dsiot.HUMIDIFY: 1,
-    dsiot.COURSE[False]: 2,
     dsiot.COURSE[True]: 2,
-    dsiot.FAN_SPEED[False]: 1,
+    dsiot.HUMIDITY_SETTING["manual"]: 1,
     dsiot.TEMPERATURE: 2,
     **dict.fromkeys(_FLAG_FIELDS.values(), 1),
     **{path: length for path, length, _ in _UNSIGNED_FIELDS.values()},
 }
 
 
-@given(
-    broken=st.sampled_from(sorted(_VALUE_LENGTHS)).flatmap(
-        lambda path: st.tuples(
-            st.just(path),
-            st.binary(max_size=4).filter(
-                lambda data: len(data) != _VALUE_LENGTHS[path]
-            ),
-        )
-    )
-)
-@example(broken=(dsiot.POWER, b"")).via("空文字を 0 (電源 off) と読まない")
-@example(broken=(dsiot.HUMIDITY, b"")).via("空文字を 0 (湿度 0%) と読まない")
+@st.composite
+def _values_of_wrong_length(draw: st.DrawFn) -> tuple[bool, str, bytes]:
+    """加湿運転か、その運転で /api/status の項目を決めるプロパティのパス、バイト数の違う値。"""
+    humidify = draw(st.booleans())
+    lengths = _VALUE_LENGTHS | {
+        dsiot.COURSE[humidify]: 2,
+        dsiot.FAN_SPEED[humidify]: 1,
+    }
+    path = draw(st.sampled_from(sorted(lengths)))
+    data = draw(st.binary(max_size=4).filter(lambda data: len(data) != lengths[path]))
+    return humidify, path, data
+
+
+@given(broken=_values_of_wrong_length())
+@example(broken=(False, dsiot.POWER, b"")).via("空文字を 0 (電源 off) と読まない")
+@example(broken=(False, dsiot.HUMIDITY, b"")).via("空文字を 0 (湿度 0%) と読まない")
 def test_status_with_value_of_wrong_length_is_502(
-    *, stack: Stack, broken: tuple[str, bytes]
+    *, stack: Stack, broken: tuple[bool, str, bytes]
 ) -> None:
     """バイト数の違う pv (空文字を含む) は解釈できない値として扱う (docs/dsiot.md「プロパティ対応表」)。"""
-    path, data = broken
+    humidify, path, data = broken
     stack.unit.reset()
-    leaves = dsiot.mck706a_status() | {path: dsiot.hex_leaf(data.hex())}
+    leaves = dsiot.mck706a_status() | {
+        dsiot.HUMIDIFY: dsiot.hex_leaf(
+            le_hex(dsiot.HUMIDIFY_CODES[humidify], length=1)
+        ),
+        dsiot.COURSE[True]: dsiot.hex_leaf(
+            le_hex(dsiot.COURSES.index("manual"), length=2)
+        ),
+        path: dsiot.hex_leaf(data.hex()),
+    }
     stack.unit.containers[dsiot.STATUS] = dsiot.tree("dgc_status", leaves=leaves)
 
     response = stack.api.get("/api/status")

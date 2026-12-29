@@ -1,7 +1,7 @@
 """
 GET /api/history: /api/metrics を scrape している Prometheus から、センサー値の推移を読む (README「推移」)。
 
-今から range だけ遡った期間を 360 点前後で返し、各点はその時刻までの点の間隔 (5 分未満なら 5 分) の平均にする。
+range の長さの期間を 360 点前後で返し、各点はその時刻までの点の間隔 (5 分未満なら 5 分) の平均にする。
 点は間隔の倍数の UNIX 時刻に置き、期間は今以前で最も新しい点で終わる。
 各メトリクスは名前で探し、job やラベルによらず 1 本にまとめる (同じ時刻に複数あれば大きい方)。
 Prometheus に値の無い時刻は点を含まない。Prometheus の失敗は 502 / 504 にする (README「エラー」)。
@@ -46,8 +46,6 @@ _RANGES = {
 _POINTS = 360
 _MIN_WINDOW_SECONDS = 300
 _SCRAPE_LABELS = {"job": "daikin", "instance": "192.168.1.10:8000"}
-# Prometheus は時刻をミリ秒に丸めて評価するので、点は期間の端からこれだけはみ出しうる。
-_TIME_PRECISION = timedelta(milliseconds=1)
 
 type Samples = list[tuple[float, float]]
 
@@ -93,16 +91,12 @@ def _window(history: dict[str, Any]) -> float:
 def _assert_evenly_covers(
     history: dict[str, Any], *, points: Sequence[dict[str, Any]]
 ) -> None:
-    """期間の全体に、点が 360 点前後、step_seconds の間隔で途切れずに並ぶこと。"""
-    start = datetime.fromisoformat(history["start"])
-    end = datetime.fromisoformat(history["end"])
+    """期間の始まりから終わりまで、点が 360 点前後、step_seconds の間隔で途切れずに並ぶこと。"""
     assert abs(len(points) - _POINTS) <= 1
-    assert start - _TIME_PRECISION <= datetime.fromisoformat(points[0]["time"])
-    assert datetime.fromisoformat(points[-1]["time"]) <= end + _TIME_PRECISION
+    assert _time(points[0]) == datetime.fromisoformat(history["start"]).timestamp()
+    assert _time(points[-1]) == datetime.fromisoformat(history["end"]).timestamp()
     for before, after in itertools.pairwise(points):
-        assert _time(after) - _time(before) == pytest.approx(
-            history["step_seconds"], abs=1e-3
-        )
+        assert _time(after) - _time(before) == history["step_seconds"]
 
 
 def test_history_without_prometheus_url_is_404(stack: Stack) -> None:
@@ -117,7 +111,7 @@ def test_history_without_prometheus_url_is_404(stack: Stack) -> None:
 def test_history_point_is_average_until_its_time(
     *, history_stack: HistoryStack, span: str
 ) -> None:
-    """今から range だけ遡った期間の各点は、その時刻までの点の間隔 (5 分未満なら 5 分) の sample の平均。"""
+    """各点は、その時刻までの点の間隔 (5 分未満なら 5 分) の sample の平均で、期間は今以前で最も新しい点で終わる。"""
     history_stack.prometheus.reset()
     # 毎分増える値にし、平均を取る区間の長さや位置が違えば値も違うようにする。
     samples = _scrapes(float, every=timedelta(minutes=1), span=_RANGES[span])

@@ -49,9 +49,9 @@ class PrometheusClient:
 
     def history(self, span: HistoryRange) -> History:
         """
-        今から span だけ遡った期間の推移を読む。
+        今以前で最も新しい点で終わる、span の長さの期間の推移を読む。
 
-        点は、点の間隔の倍数の UNIX 時刻に置き、期間は今以前で最も新しい点で終わる。
+        点は、点の間隔の倍数の UNIX 時刻に置く。
 
         Raises:
             PrometheusConnectionError: Prometheus へ到達できない。
