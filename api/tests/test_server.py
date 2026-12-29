@@ -33,8 +33,17 @@ def test_health_answers_while_the_unit_is_unreachable(stack: Stack) -> None:
         ({}, "daikin_host"),
         ({"DAIKIN_HOST": "not a url"}, "daikin_host"),
         ({"DAIKIN_HOST": "http://127.0.0.1", "TIMEOUT": "0"}, "timeout"),
+        (
+            {"DAIKIN_HOST": "http://127.0.0.1", "ALLOWED_HOSTS": "daikin.local:8000"},
+            "allowed_hosts.0",
+        ),
     ],
-    ids=["missing-host", "host-not-url", "non-positive-timeout"],
+    ids=[
+        "missing-host",
+        "host-not-url",
+        "non-positive-timeout",
+        "allowed-host-with-port",
+    ],
 )
 def test_server_refuses_to_start_with_invalid_settings(
     *, env: dict[str, str], setting: str, tmp_path: Path

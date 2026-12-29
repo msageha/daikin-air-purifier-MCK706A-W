@@ -1,5 +1,5 @@
 """
-別のサイトのページからの操作と埋め込みを防ぐ: 認証が無いので、別のサイトのページから本体を操作させない。
+別のサイトのページからの読み取り・操作・埋め込みを防ぐ: 認証が無いので、別のサイトのページに本体の状態を読ませず、操作もさせない。
 
 preflight を経ずに送れる本文を受け付けないことは、test_request_bodies.py で確かめる。
 """
@@ -53,15 +53,23 @@ def test_page_on_unknown_host_name_cannot_read_or_operate(
     *, stack: Stack, host: str
 ) -> None:
     stack.unit.reset()
-    # DNS rebinding では、ページの origin と要求先の Host がどちらも攻撃者のドメインになる。
-    headers = {"Host": host, "Origin": f"http://{host}"}
+    paths = stack.api.get("/openapi.json").json()["paths"]
+    get_paths = [path for path, operations in paths.items() if "get" in operations]
 
-    read = stack.api.request("GET", path="/api/status", headers=headers)
+    reads = {
+        path: stack.api.request("GET", path=path, headers={"Host": host}).status_code
+        for path in get_paths
+    }
+    # DNS rebinding では、ページの origin と要求先の Host がどちらも攻撃者のドメインになる。
+    # ブラウザは、同じ origin への GET には Origin を付けない。
     operation = stack.api.request(
-        "POST", path="/api/power", json={"on": True}, headers=headers
+        "POST",
+        path="/api/power",
+        json={"on": True},
+        headers={"Host": host, "Origin": f"http://{host}"},
     )
 
-    assert read.status_code == 400
+    assert reads == dict.fromkeys(get_paths, 400)
     assert operation.status_code == 400
     assert host in operation.json()["detail"]
     assert stack.unit.received == 0
@@ -88,16 +96,19 @@ def test_localhost_is_accepted_without_settings(*, stack: Stack, host: str) -> N
 def test_only_names_in_allowed_hosts_are_accepted(tmp_path: Path) -> None:
     env = {
         "DAIKIN_HOST": "http://127.0.0.1",
-        "ALLOWED_HOSTS": "daikin.local,daikin-api",
+        "ALLOWED_HOSTS": "Daikin.local,daikin-api",
     }
     # ホスト名は大文字と小文字を区別しない (RFC 9110 4.2.3)。
     expected = {
         "daikin.local": 200,
-        "Daikin.Local:8000": 200,
+        "DAIKIN.LOCAL:8000": 200,
         "daikin-api:8000": 200,
+        "localhost:8000": 200,
         "127.0.0.1:8000": 200,
+        "daikin": 400,
         "other.local": 400,
         "sub.daikin.local": 400,
+        "daikin.local.rebinding.example": 400,
     }
 
     with run_api(env=env, log_path=tmp_path / "uvicorn.log") as api:
