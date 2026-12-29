@@ -122,7 +122,7 @@ async def history(
     prometheus: Prometheus,
     *,
     span: Annotated[
-        HistoryRange, Query(alias="range", description="今から遡る期間")
+        HistoryRange, Query(alias="range", description="応答の end から遡る期間の長さ")
     ] = HistoryRange.HOURS_24,
 ) -> History:
     """/api/metrics を scrape している Prometheus から、室温・湿度・空気の汚れの推移を読む。"""

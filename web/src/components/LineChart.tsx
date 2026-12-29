@@ -137,7 +137,8 @@ export interface ChartSeries {
 /** 時刻の推移の折れ線グラフ。ポインターかキーボード (左右の矢印) で選んだ時刻の値を、グラフの上に出す。 */
 export function LineChart({ title, series, start, end, stepMs, valueAxis, formatValue }: Props) {
   const { ref, width } = useWidth<HTMLDivElement>();
-  const [selected, setSelected] = useState<number | null>(null);
+  // 読み直すと期間が進んで点の位置がずれるので、選んだ点は位置ではなく時刻で持つ。
+  const [selectedTime, setSelectedTime] = useState<number | null>(null);
 
   const parsed: ParsedSeries[] = series.map(({ label, points }) => ({
     label,
@@ -168,8 +169,9 @@ export function LineChart({ title, series, start, end, stepMs, valueAxis, format
     Math.floor((x.range[1] - x.range[0]) / TIME_TICK_SPACING),
   );
   const lastIndex = times.length - 1;
-  const index = selected === null ? lastIndex : Math.min(selected, lastIndex);
+  const index = selectedTime === null ? lastIndex : nearestIndex(times, selectedTime);
   const shownTime = times[index];
+  const selectAt = (position: number) => setSelectedTime(times[position] ?? null);
   const shownText =
     shownTime === undefined
       ? undefined
@@ -218,7 +220,7 @@ export function LineChart({ title, series, start, end, stepMs, valueAxis, format
                 {formatTick(tick, timeTicks.daily)}
               </text>
             ))}
-            {selected !== null && shownTime !== undefined && (
+            {selectedTime !== null && shownTime !== undefined && (
               <line
                 className="stroke-slate-400 dark:stroke-slate-500"
                 x1={project(x, shownTime)}
@@ -278,7 +280,7 @@ export function LineChart({ title, series, start, end, stepMs, valueAxis, format
             aria-valuetext={shownText}
             // 縦のスクロールはブラウザに任せ、横の動きだけで時刻を選ぶ。
             className="absolute inset-0 touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-sky-600"
-            onBlur={() => setSelected(null)}
+            onBlur={() => setSelectedTime(null)}
             onKeyDown={(event) => {
               const next = {
                 ArrowLeft: index - 1,
@@ -288,19 +290,15 @@ export function LineChart({ title, series, start, end, stepMs, valueAxis, format
               }[event.key];
               if (next !== undefined) {
                 event.preventDefault();
-                setSelected(Math.max(0, Math.min(lastIndex, next)));
+                selectAt(Math.max(0, Math.min(lastIndex, next)));
               }
             }}
-            onPointerLeave={() => setSelected(null)}
-            onPointerMove={(event) =>
-              setSelected(
-                nearestIndex(
-                  times,
-                  x,
-                  event.clientX - event.currentTarget.getBoundingClientRect().left,
-                ),
-              )
-            }
+            onPointerLeave={() => setSelectedTime(null)}
+            onPointerMove={(event) => {
+              const pointer = event.clientX - event.currentTarget.getBoundingClientRect().left;
+              const time = project({ domain: x.range, range: x.domain }, pointer);
+              selectAt(nearestIndex(times, time));
+            }}
             role="slider"
             tabIndex={0}
           />

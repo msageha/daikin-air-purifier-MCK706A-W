@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class HistoryRange(StrEnum):
-    """推移を読む期間 (今から遡る長さ)。"""
+    """推移を読む期間の長さ。"""
 
     HOURS_6 = "6h"
     HOURS_24 = "24h"
@@ -52,7 +52,9 @@ class History(_ResponseModel):
     """
 
     start: AwareDatetime = Field(description="期間の始まり (UTC)")
-    end: AwareDatetime = Field(description="期間の終わり (UTC)")
+    end: AwareDatetime = Field(
+        description="期間の終わり (UTC)。点を置く時刻のうち、今以前で最も新しいもの"
+    )
     step_seconds: int = Field(
         description="点の間隔 (秒)。隣り合う点がこれより離れていれば、その間は値が無い"
     )
