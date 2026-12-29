@@ -2,6 +2,7 @@
 GET /api/history: /api/metrics を scrape している Prometheus から、センサー値の推移を読む (README「推移」)。
 
 今から range だけ遡った期間を 360 点前後で返し、各点はその時刻までの点の間隔 (5 分未満なら 5 分) の平均にする。
+点は間隔の倍数の UNIX 時刻に置き、期間は今以前で最も新しい点で終わる。
 各メトリクスは名前で探し、job やラベルによらず 1 本にまとめる (同じ時刻に複数あれば大きい方)。
 Prometheus に値の無い時刻は点を含まない。Prometheus の失敗は 502 / 504 にする (README「エラー」)。
 """
@@ -130,13 +131,36 @@ def test_history_point_is_average_until_its_time(
 
     start = datetime.fromisoformat(history["start"])
     end = datetime.fromisoformat(history["end"])
-    assert requested <= end <= responded
+    step = timedelta(seconds=history["step_seconds"])
+    assert requested - step < end <= responded
+    assert end.timestamp() % history["step_seconds"] == 0
     assert end - start == _RANGES[span]
     points = history["temperature_c"]
     _assert_evenly_covers(history, points=points)
     for point in points:
         expected = _average_until(samples, at=_time(point), window=_window(history))
         assert point["value"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("span", _RANGES)
+def test_history_keeps_past_points_when_read_again(
+    *, history_stack: HistoryStack, span: str
+) -> None:
+    history_stack.prometheus.reset()
+    samples = _scrapes(float, every=timedelta(minutes=1), span=_RANGES[span])
+    history_stack.prometheus.series = {
+        _METRICS["temperature_c"]: [Series(_SCRAPE_LABELS, samples)]
+    }
+
+    first = _history(history_stack, query=f"?range={span}")
+    again = _history(history_stack, query=f"?range={span}")
+
+    # 2 回の間に次の点の時刻を過ぎると期間がずれるので、両方の期間に入る点を比べる。
+    start = datetime.fromisoformat(again["start"]).timestamp()
+    end = datetime.fromisoformat(first["end"]).timestamp()
+    kept = [point for point in first["temperature_c"] if _time(point) >= start]
+    assert kept
+    assert [point for point in again["temperature_c"] if _time(point) <= end] == kept
 
 
 @pytest.mark.parametrize("span", _RANGES)
