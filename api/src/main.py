@@ -1,5 +1,7 @@
+import ipaddress
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -46,6 +48,38 @@ app = FastAPI(
     redoc_url=None,
 )
 app.include_router(router)
+
+
+def _is_allowed_host(host: str) -> bool:
+    try:
+        name = urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return False
+    if name == "localhost" or name in settings.allowed_hosts:
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
+@app.middleware("http")
+async def reject_unknown_hosts(  # noqa: PLR0917 - Starlette が位置引数で呼ぶ
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    # DNS rebinding (攻撃者のドメインをこのサーバーの IP アドレスに向ける) では、攻撃者のページがこのサーバーと同じ origin に
+    # なり、CORS も JSON の本文の要求も効かずに本体を操作できる。このとき Host は攻撃者のドメインになるので、知らない名前を拒む。
+    # IP アドレスで開いたページの origin は攻撃者が作れないので、設定なしで受け付ける。
+    # request.url は、Host が不正なときに server の IP アドレスで組み立てられるので使わない。
+    if not _is_allowed_host(request.headers.get("host", "")):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "detail": "the host name in the URL is not allowed; add it to ALLOWED_HOSTS"
+            },
+        )
+    return await call_next(request)
 
 
 @app.middleware("http")

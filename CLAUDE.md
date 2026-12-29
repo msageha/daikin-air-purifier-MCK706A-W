@@ -40,7 +40,7 @@ Python を扱う mise task (`dev`・`test`・`lint`・`format`・`clean`) は mi
 ## 設計上の制約
 
 - 本体への通信は `src/api/service.py` の `DaikinService` がプロセス内の lock で 1 件ずつ直列化し、同時に来た同じ読み取りを 1 回にまとめる。uvicorn は worker 1 つで運用する。
-- 認証は無く、LAN 内からの利用を前提にする。状態を変える endpoint は POST で JSON の本文を受け取る形にする。別のサイトのページが JSON の Content-Type で送る要求はブラウザが preflight で止め (このサーバーは CORS を許可しない)、preflight の要らない Content-Type の本文は FastAPI が JSON として解析せず 422 にするので、本文の無い POST や GET の endpoint は別のサイトから操作できてしまう。
+- 認証は無く、LAN 内からの利用を前提にする。状態を変える endpoint は POST で JSON の本文を受け取る形にする。別のサイトのページが JSON の Content-Type で送る要求はブラウザが preflight で止め (このサーバーは CORS を許可しない)、preflight の要らない Content-Type の本文は FastAPI が JSON として解析せず 422 にするので、本文の無い POST や GET の endpoint は別のサイトから操作できてしまう。攻撃者のドメインをこのサーバーに向けて同じ origin にする DNS rebinding にはこれらが効かないので、`main.py` の middleware が、`Host` が IP アドレス・`localhost`・`ALLOWED_HOSTS` のどれでもない要求を 400 で断る。
 - `daikin/`・`metrics/` は FastAPI 非依存のまま保つ。両者の例外から HTTP status への変換は `main.py` の exception handler で行う。
 - 設定は `settings.py` (pydantic-settings) で環境変数から読み、`.env` は読まない。必須は `DAIKIN_HOST` だけで、手元では git 管理外の `mise.local.toml` の `[env]` に書く。
 - 推移 (`/api/history`) は、このサーバーが `/api/metrics` で出したメトリクスを、それを scrape している Prometheus (`PROMETHEUS_URL`) から名前で読み戻す。メトリクスの名前と意味は `metrics/exposition.py` が決め、Prometheus 側の job・ラベル・exporter の設定には依存しない。`PROMETHEUS_URL` は任意で、未設定なら `/api/history` は 404 で、web UI は推移を出さない。推移をこのサーバーに保存しない。
